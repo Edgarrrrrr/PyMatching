@@ -4,7 +4,7 @@
   "stages": {
     "skeleton":     { "status": "completed", "notes": "stage 1 plumbing: empty __global__ kernel, host runtime, CMake glue" },
     "dev_compat":   { "status": "completed", "notes": "stage 2 pm::dev veneer (Vector/Map/Set/UnorderedMap/Optional/sort/find_if/bit_width); PmDevHostVeneer.* gtests pass" },
-    "leaves":       { "status": "completed", "completed_at_utc": "2026-05-18T11:37:37Z", "commit_sha": "", "notes": "stage 3: teco_leaves_device.scpp + pymatching_teco_leaves; leaf layer tecocc; TecoLeaves.SmokeBinaryRuns; pm::dev error state fix" },
+    "leaves":       { "status": "completed", "completed_at_utc": "2026-05-18T11:37:37Z", "commit_sha": "a8e7a82726d82019a06d8a28404f2c30e228b538", "notes": "stage 3: teco_leaves_device.scpp + pymatching_teco_leaves; leaf layer tecocc; TecoLeaves.SmokeBinaryRuns; pm::dev error state fix" },
     "flooder":      { "status": "pending" },
     "matcher":      { "status": "pending" },
     "driver":       { "status": "pending" },
