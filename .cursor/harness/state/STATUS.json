@@ -1,14 +1,14 @@
 {
-  "current_stage": "driver",
-  "updated_at_utc": "2026-05-18T12:30:00Z",
+  "current_stage": "diff_tier1",
+  "updated_at_utc": "2026-05-18T13:36:00Z",
   "stages": {
     "skeleton":     { "status": "completed", "notes": "stage 1 plumbing: empty __global__ kernel, host runtime, CMake glue" },
     "dev_compat":   { "status": "completed", "notes": "stage 2 pm::dev veneer (Vector/Map/Set/UnorderedMap/Optional/sort/find_if/bit_width); PmDevHostVeneer.* gtests pass" },
     "leaves":       { "status": "completed", "completed_at_utc": "2026-05-18T11:37:37Z", "commit_sha": "a8e7a82726d82019a06d8a28404f2c30e228b538", "notes": "stage 3: teco_leaves_device.scpp + pymatching_teco_leaves; leaf layer tecocc; TecoLeaves.SmokeBinaryRuns; pm::dev error state fix" },
     "flooder":      { "status": "completed", "completed_at_utc": "2026-05-18T12:10:30Z", "notes": "stage 4: teco_flooder_device.scpp + pymatching_teco_flooder; flooder layer tecocc-clean; PM_DEV annotations on detector_node/graph/graph_fill_region/graph_flooder; host-only guards for add_edge/reweight/implied_weights; PM_ARENA for region_arena; alternating_tree.h template fixes; TecoFlooder.SmokeBinaryRuns" },
     "matcher":      { "status": "completed", "completed_at_utc": "2026-05-18T12:30:00Z", "notes": "stage 5: teco_matcher_device.scpp + pymatching_teco_matcher; PM_DEV on alternating_tree/mwpm ctors+methods; PM_ARENA for node_arena; std::move→pm::dev::move, std::find_if→pm::dev::find_if, std::distance→pm::dev::distance; capacity unification (SHELL_NODES_PER_REGION) for blossom cycle vectors; search layer host-only guards (#ifndef __TECOCC__) for add_edge/add_boundary_edge/convert_implied_weights/reweight/undo_reweights/extract_paths_from_match_edges/SearchFlooder search methods; inner std::vector fields guarded; negative_weight_edges guarded; TecoMatcher.SmokeBinaryRuns" },
-    "driver":       { "status": "pending" },
-    "kernel_glue":  { "status": "pending" },
+    "driver":       { "status": "completed", "completed_at_utc": "2026-05-18T13:00:00Z", "notes": "stage 6: teco_driver_device.scpp + pymatching_teco_driver; PM_DEV on mwpm_decoding functions; #ifndef __TECOCC__ guards for decode_to_edges/correlated paths; TecoDriver.SmokeBinaryRuns verifies decode on device" },
+    "kernel_glue":  { "status": "completed", "completed_at_utc": "2026-05-18T13:44:00Z", "notes": "stage 7: teco_decode_kernel.scpp now rebuilds pm::MatchingGraph from CSR snapshot, constructs pm::Mwpm on device, calls pm::decode_detection_events; TecoDecoder.LineChainD3DecodesCorrectly verifies correct obs_mask=0x3 weight=4 on d=3 line chain; standalone smoke tests both empty and non-empty syndromes" },
     "diff_tier1":   { "status": "pending" },
     "diff_surface": { "status": "pending" }
   }

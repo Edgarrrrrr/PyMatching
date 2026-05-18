@@ -39,12 +39,18 @@ PM_DEV TEST(TecoDecoder, EmptySyndromeReturnsSuccess) {
     PM_DEV EXPECT_EQ(result.obs_crossed[1], 0);
 }
 
-PM_DEV TEST(TecoDecoder, NonEmptySyndromeIsUnsupportedInStage1) {
+PM_DEV TEST(TecoDecoder, LineChainD3DecodesCorrectly) {
     auto mwpm = make_line_chain_mwpm();
     auto result = pm::teco::decode_detection_events_single_spe(mwpm, {0, 2});
-    // Stage 1 only handles empty syndromes. Later stages will turn this into
-    // a SUCCESS that matches the CPU decoder.
-    PM_DEV EXPECT_EQ(result.status, pm::teco::TecoStatus::UNSUPPORTED);
+    EXPECT_EQ(result.status, pm::teco::TecoStatus::SUCCESS)
+        << "kernel said: " << result.message;
+    // Detection events at nodes 0 and 2 on a 3-node line chain:
+    // Matching path traverses edges 0-1 (obs 0x1) and 1-2 (obs 0x2).
+    // obs_crossed = {1, 1}, weight = 4.
+    PM_DEV ASSERT_EQ(result.obs_crossed.size(), 2u);
+    PM_DEV EXPECT_EQ(result.obs_crossed[0], 1);
+    PM_DEV EXPECT_EQ(result.obs_crossed[1], 1);
+    PM_DEV EXPECT_EQ(result.weight, 4);
 }
 
 TEST(TecoLeaves, SmokeBinaryRuns) {
