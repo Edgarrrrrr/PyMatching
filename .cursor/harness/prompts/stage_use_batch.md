@@ -1,138 +1,133 @@
-# Stage use_batch — Migrate existing differential tests to the batch API
+# Stage use_batch — Migrate existing differential tests to TecoSession batch API
 
-## Why
+## Goal
 
-Stage `perf_opt` (commit `7d9e579f`) introduced `pm::teco::TecoSession` — a
-commit-once, decode-many lifecycle. But existing
-`TecoDiffSurfaceCode.D{3,5,7,9}` and `TecoTier1.*` tests still call the
-legacy per-shot wrapper `pm::teco::decode_detection_events_single_spe(...)`,
-which now does **`commit + decode + destroy` on every shot** — 2 kernel
-launches and 5 sdaaMalloc/Free pairs per shot. That regressed wrapper-path
-timings by ~15-220% (D7 5.84 → 6.70 ms/shot; D9 11.56 → 12.39 ms/shot).
+Stage `perf_opt` added a `pm::teco::TecoSession` (commit-once + decode-many)
+API that achieves ~1.66 ms/shot at d=7 vs the legacy single-shot wrapper
+at ~6.7 ms/shot — a 3.5× speedup. But the existing `TecoTier1.*` and
+`TecoDiffSurfaceCode.*` test suites still use `decode_detection_events_single_spe`
+(the legacy wrapper), which now pays an extra init kernel launch per shot.
 
-Switching the existing per-shot loops to `TecoSession::commit` once per
-`(d, p)` and `session.decode(dets)` for each shot will:
+This stage migrates those two test suites to the TecoSession API and adds
+wall-clock timing prints so the real device perf is visible across all D
+levels.
 
-1. Cut the existing test runtime substantially (target: D9 < 5 ms/shot, full
-   `TecoDiffSurfaceCode.*` under 4 s vs the current ~15 s).
-2. Demonstrate the real end-to-end performance of the device decoder on
-   the existing differential checks (which is what most users will look at).
+Backward compat for the legacy wrapper stays in place (anybody else calling
+`decode_detection_events_single_spe` still works).
+
+## Required reading
+
+- `AGENTS.md`
+- `.cursor/harness/plan.md`
+- `docs/teco_handoff.md` § 9 (perf_opt API)
+- `docs/teco_surface_code_bench.md` (the existing perf numbers)
+- `src/pymatching/sparse_blossom/teco/teco_decoder.h` (TecoSession class)
+- `src/pymatching/sparse_blossom/teco/teco_decoder.test.cc` (current tests)
 
 ## What you will produce
 
 ### 1. Migrate `TecoDiffSurfaceCode.*`
 
-In `src/pymatching/sparse_blossom/teco/teco_decoder.test.cc`, the helper
-`run_surface_code_differential(d, p, num_shots, seed)` currently does:
+In `run_surface_code_differential(...)`:
+
+- Build the mwpm + sample shots as before.
+- Create `auto session = pm::teco::TecoSession::commit(mwpm);` **once** per
+  call (so once per (d, p) pair).
+- Inside the per-shot loop, replace
+  `pm::teco::decode_detection_events_single_spe(mwpm, dets)` with
+  `session.decode(dets)`.
+- Keep all the same equality assertions against
+  `pm::decode_detection_events_for_up_to_64_observables(mwpm, dets, false)`.
+
+Add wall-clock timing around the per-shot loop (NOT the commit):
 
 ```cpp
+auto t0 = std::chrono::steady_clock::now();
 for (size_t si = 0; si < data.shots.size(); si++) {
-    auto teco_result = pm::teco::decode_detection_events_single_spe(mwpm, dets);
-    auto cpu_result  = pm::decode_detection_events_for_up_to_64_observables(mwpm, dets, false);
-    // assert equality...
+    // ... session.decode(dets) + cpu decode + assert
 }
+auto t1 = std::chrono::steady_clock::now();
+auto wall_us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+std::printf("[BATCH] d=%u p=%.0e shots=%zu wall_us=%lld us_per_shot=%lld\n",
+            distance, physical_error_rate, data.shots.size(),
+            (long long)wall_us, (long long)(wall_us / data.shots.size()));
 ```
 
-Change it to commit once **before** the loop and call `session.decode(dets)`
-inside the loop:
-
-```cpp
-auto session = pm::teco::TecoSession::commit(mwpm);
-for (size_t si = 0; si < data.shots.size(); si++) {
-    auto teco_result = session.decode(dets);
-    auto cpu_result  = pm::decode_detection_events_for_up_to_64_observables(mwpm, dets, false);
-    // assert equality...
-}
-```
-
-Wrap the per-(d,p) loop in a wall-time measurement using
-`std::chrono::steady_clock`, and at the end of each
-`TecoDiffSurfaceCode.D{3,5,7,9}` test print one line per `p`:
-
-```
-[BATCH-DIFF] d=9 p=1.000000e-02 shots=200 wall_ms=X.X us_per_shot=Y
-```
+so each TEST run emits 3 `[BATCH]` lines (one per p value).
 
 ### 2. Migrate `TecoTier1.*`
 
-The tier-1 helper that drives each hand-built case also calls the
-single-shot wrapper. Migrate it the same way: commit once per case, decode
-the (typically 1-shot) detection events through `session.decode(...)`.
-Don't print timing for tier-1 (the cases are too small for the numbers to
-mean anything).
+For each tier-1 case, build the mwpm + commit ONE TecoSession + decode each
+shot in the inputs list via `session.decode(...)`. Keep all
+`expected_obs_mask` / `expected_weight` assertions.
 
-### 3. Keep `TecoBatchSession.*` and `TecoDecoder.*` as-is
+### 3. Do NOT touch the existing single-shot smoke tests
 
-`TecoBatchSession.*` already uses the batch API.
-`TecoDecoder.{EmptySyndromeReturnsSuccess, NonEmptySyndromeIsUnsupportedInStage1,
-LineChainD3DecodesCorrectly}` test the **wrapper**, not the batch path — leave
-them on the wrapper so we keep coverage on both APIs.
+- `TecoDecoder.EmptySyndromeReturnsSuccess`
+- `TecoDecoder.NonEmptySyndromeIsUnsupportedInStage1` (now renamed by
+  stage 7 to `LineChainD3DecodesCorrectly` — leave alone)
+- The kernel standalone smoke binary `pymatching_teco_decode_kernel.out`
+- `TecoLeaves.SmokeBinaryRuns`, `TecoFlooder.SmokeBinaryRuns`,
+  `TecoMatcher.SmokeBinaryRuns`, `TecoDriver.SmokeBinaryRuns`
+- The new `TecoBatchSession.*` suite (already exercises the batch API
+  directly; don't merge)
+
+These continue to exercise either the per-shot wrapper or the
+layer-by-layer smoke kernels — important for catching regressions in the
+wrapper code path.
 
 ### 4. Update `docs/teco_surface_code_bench.md`
 
-Add a new table under the existing "Stage perf_opt" section:
+Append a new section **"Stage use_batch — TecoDiffSurfaceCode on batch API"**
+recording the actual `us_per_shot` numbers your run produces for each (d, p)
+combination, plus a short paragraph explaining: previous Diff suite used the
+legacy wrapper that committed per-shot; this stage migrates to the
+commit-once API so the Diff suite numbers now reflect the real device perf.
 
-```
-### Stage use_batch — TecoDiffSurfaceCode migrated to batch API
+Include a side-by-side table:
 
-| Distance | Old wrapper ms/shot | New batch ms/shot | Speedup |
-|----:|----:|----:|----:|
-| 3 | 2.42 | <Y> | <X×> |
-| 5 | 3.67 | <Y> | <X×> |
-| 7 | 6.70 | <Y> | <X×> |
-| 9 | 12.39 | <Y> | <X×> |
+| d | wrapper us/shot (before) | batch us/shot (now) | speedup |
+|---|---|---|---|
+| 3 | 2420 | (your number) | (ratio) |
+| 5 | 3670 | (your number) | (ratio) |
+| 7 | 6700 | (your number) | (ratio) |
+| 9 | 12390 | (your number) | (ratio) |
 
-Whole TecoDiffSurfaceCode suite wall-time: old ~15 s → new <Y> s.
-```
-
-Fill in the `<Y>` and `<X>` values from the actual `[BATCH-DIFF]` output of
-your final test run.
-
-### 5. Update `STATUS.json`
-
-Add a `use_batch` entry after `perf_opt`:
-
-```json
-"use_batch": {
-    "status": "completed",
-    "completed_at_utc": "<utc-now>",
-    "commit_sha": "<filled-by-commit_stage>",
-    "notes": "TecoDiffSurfaceCode.D{3,5,7,9} + TecoTier1.* migrated from single-shot wrapper to TecoSession batch API; D9 <Y> ms/shot (vs 12.39); suite <Y>s"
-}
-```
-
-Keep `current_stage = "done"`.
+(The "before" column comes from the perf_opt rebench I already ran. Use it
+verbatim or remeasure if you want.)
 
 ## Definition of done
 
-- [ ] `bash .cursor/harness/scripts/build.sh` → STATUS=PASS
-- [ ] `bash .cursor/harness/scripts/test_teco.sh` → STATUS=PASS, 22 tests
-      (no count change), every TecoDiffSurfaceCode test still passes
-      differentially vs CPU (0 mismatches), `[BATCH-DIFF]` lines visible in
-      stdout
-- [ ] `bash .cursor/harness/scripts/smoke.sh` → STATUS=PASS
-- [ ] `bash .cursor/harness/scripts/test_cpu_safety.sh` → STATUS=PASS
-- [ ] `TecoDiffSurfaceCode.D9` (200 shots × 3 p = 600 decodes) walltime
-      drops below 4000 ms (was 7432 ms). Target: under 3000 ms.
-- [ ] `docs/teco_surface_code_bench.md` updated.
+- [ ] `bash .cursor/harness/scripts/build.sh` exits 0.
+- [ ] `bash .cursor/harness/scripts/test_teco.sh` exits 0 — same 22 tests
+      still pass; equality assertions still hold (correctness unchanged).
+- [ ] `bash .cursor/harness/scripts/smoke.sh` exits 0.
+- [ ] `bash .cursor/harness/scripts/test_cpu_safety.sh` exits 0.
+- [ ] `TecoDiffSurfaceCode.*` test output contains 12 `[BATCH]` lines
+      (3 p values × 4 distances), each with `us_per_shot=<n>`.
+- [ ] D9 batch line shows `us_per_shot < 6000` (i.e. d=9 batch decoding
+      under 6 ms/shot; should be ~3-5 ms based on the perf_opt D7 number).
+      If not, dig in — most likely cause is that the migration accidentally
+      created a new TecoSession per shot inside the loop instead of once
+      per (d, p).
+- [ ] `docs/teco_surface_code_bench.md` updated with the table.
+- [ ] `.cursor/harness/state/STATUS.json` updated:
+      `stages.use_batch = completed` (with `commit_sha` + `completed_at_utc`).
 - [ ] `bash .cursor/harness/scripts/commit_stage.sh use_batch` succeeds.
 
 Then print `STAGE_USE_BATCH_DONE` on a single line and stop.
 
 ## When to give up
 
-If 3 build/test cycles in a row fail or any TecoDiffSurfaceCode test starts
-mismatching CPU after migration, dump diagnostic into
-`.cursor/harness/logs/stage-use_batch-blocked.md` and print
-`STAGE_USE_BATCH_BLOCKED: <one-line reason>`.
+Same 3-failed-cycle rule. Dump diagnostic to
+`.cursor/harness/logs/stage-use_batch-blocked.md`, print
+`STAGE_USE_BATCH_BLOCKED: <reason>`, stop.
 
 ## Anti-checklist
 
-- Do NOT touch the algorithm code in `flooder/` / `matcher/` / `search/` /
-  `driver/`. This is a test-side migration.
-- Do NOT touch `teco_decoder.cc` / `teco_decoder.h` / `teco_host_runtime.scpp`
-  / `teco_decode_kernel.scpp` / `pm_dev_arena.h`. Those are the perf_opt
-  delivery; this stage only consumes the existing batch API.
-- Do NOT remove the `TecoDecoder.LineChainD3DecodesCorrectly` test (it
-  proves the wrapper still works on a real graph).
-- Do NOT change `TecoBatchSession.*` (already uses batch API).
+- Do NOT modify the legacy `decode_detection_events_single_spe` API.
+- Do NOT remove or weaken any of the existing assertions in `TecoTier1.*`
+  or `TecoDiffSurfaceCode.*`.
+- Do NOT touch the smoke / per-layer suites listed in section 3.
+- Do NOT change algorithm bodies anywhere.
+- Do NOT touch `src/pymatching/sparse_blossom/teco_legacy/`.

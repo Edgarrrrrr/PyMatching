@@ -71,7 +71,7 @@
     },
     "use_batch": {
       "status": "pending",
-      "notes": "migrate TecoDiffSurfaceCode + TecoTier1 from single-shot wrapper to TecoSession batch API"
+      "notes": "migrate TecoTier1.* and TecoDiffSurfaceCode.* from legacy wrapper to TecoSession batch API; add wall_us prints"
     }
   }
 }
