@@ -1,19 +1,77 @@
 {
-  "current_stage": "done",
-  "updated_at_utc": "2026-05-18T16:20:00Z",
-  "last_build":      { "status": "PASS", "at_utc": "2026-05-18T16:17:51Z" },
-  "last_test_teco":  { "status": "PASS", "at_utc": "2026-05-18T16:18:02Z" },
-  "last_test_cpu":   { "status": "PASS", "at_utc": "2026-05-18T16:18:23Z" },
+  "current_stage": "use_batch",
+  "updated_at_utc": "2026-05-18T16:40:00Z",
+  "last_build": {
+    "status": "PASS",
+    "at_utc": "2026-05-18T16:17:51Z"
+  },
+  "last_test_teco": {
+    "status": "PASS",
+    "at_utc": "2026-05-18T16:18:02Z"
+  },
+  "last_test_cpu": {
+    "status": "PASS",
+    "at_utc": "2026-05-18T16:18:23Z"
+  },
   "stages": {
-    "skeleton":     { "status": "completed", "notes": "stage 1 plumbing: empty __global__ kernel, host runtime, CMake glue" },
-    "dev_compat":   { "status": "completed", "notes": "stage 2 pm::dev veneer (Vector/Map/Set/UnorderedMap/Optional/sort/find_if/bit_width); PmDevHostVeneer.* gtests pass" },
-    "leaves":       { "status": "completed", "completed_at_utc": "2026-05-18T11:37:37Z", "commit_sha": "a8e7a82726d82019a06d8a28404f2c30e228b538", "notes": "stage 3: teco_leaves_device.scpp + pymatching_teco_leaves; leaf layer tecocc; TecoLeaves.SmokeBinaryRuns" },
-    "flooder":      { "status": "completed", "completed_at_utc": "2026-05-18T12:10:30Z", "commit_sha": "10e1427f", "notes": "stage 4: teco_flooder_device.scpp + pymatching_teco_flooder; flooder layer tecocc-clean; TecoFlooder.SmokeBinaryRuns" },
-    "matcher":      { "status": "completed", "completed_at_utc": "2026-05-18T12:30:00Z", "commit_sha": "e2db4a4a", "notes": "stage 5: teco_matcher_device.scpp + pymatching_teco_matcher; PM_DEV on alternating_tree/mwpm; PM_ARENA for node_arena; search layer host-only guards; TecoMatcher.SmokeBinaryRuns" },
-    "driver":       { "status": "completed", "completed_at_utc": "2026-05-18T13:35:13Z", "commit_sha": "0d4448ea", "notes": "stage 6: teco_driver_device.scpp + pymatching_teco_driver; PM_DEV on mwpm_decoding functions; #ifndef __TECOCC__ guards for decode_to_edges/correlated paths; TecoDriver.SmokeBinaryRuns" },
-    "kernel_glue":  { "status": "completed", "completed_at_utc": "2026-05-18T13:44:34Z", "commit_sha": "a9d0bb8e", "notes": "stage 7: teco_decode_kernel.scpp rebuilds pm::MatchingGraph from CSR snapshot, constructs pm::Mwpm on device, calls pm::decode_detection_events; TecoDecoder.LineChainD3DecodesCorrectly verifies obs_mask=0x3 weight=4 on d=3 line chain" },
-    "diff_tier1":   { "status": "completed", "completed_at_utc": "2026-05-18T13:48:21Z", "commit_sha": "21b52c05", "notes": "stage 8: TecoTier1.* suite with 6 cases (LineChainD3, LineChainD5, Bypass, DisjointMultiPair, BoundaryPair, SmallGrid); all differential assertions pass" },
-    "diff_surface": { "status": "completed", "completed_at_utc": "2026-05-18T14:36:22Z", "commit_sha": "4e48b0fd", "notes": "stage 9: TecoDiffSurfaceCode.D{3,5,7,9} via Stim rotated_memory_z DEM; all pass differential check; 0 UNSUPPORTED" },
-    "perf_opt":     { "status": "completed", "completed_at_utc": "2026-05-18T16:20:00Z", "notes": "persistent-context API; Arena alloc_default_constructed always placement-news; Mwpm::reset with arena.clear; d=7 batch 1656 us/shot; 22 teco + 116 CPU tests pass" }
+    "skeleton": {
+      "status": "completed",
+      "notes": "stage 1 plumbing: empty __global__ kernel, host runtime, CMake glue"
+    },
+    "dev_compat": {
+      "status": "completed",
+      "notes": "stage 2 pm::dev veneer (Vector/Map/Set/UnorderedMap/Optional/sort/find_if/bit_width); PmDevHostVeneer.* gtests pass"
+    },
+    "leaves": {
+      "status": "completed",
+      "completed_at_utc": "2026-05-18T11:37:37Z",
+      "commit_sha": "a8e7a82726d82019a06d8a28404f2c30e228b538",
+      "notes": "stage 3: teco_leaves_device.scpp + pymatching_teco_leaves; leaf layer tecocc; TecoLeaves.SmokeBinaryRuns"
+    },
+    "flooder": {
+      "status": "completed",
+      "completed_at_utc": "2026-05-18T12:10:30Z",
+      "commit_sha": "10e1427f",
+      "notes": "stage 4: teco_flooder_device.scpp + pymatching_teco_flooder; flooder layer tecocc-clean; TecoFlooder.SmokeBinaryRuns"
+    },
+    "matcher": {
+      "status": "completed",
+      "completed_at_utc": "2026-05-18T12:30:00Z",
+      "commit_sha": "e2db4a4a",
+      "notes": "stage 5: teco_matcher_device.scpp + pymatching_teco_matcher; PM_DEV on alternating_tree/mwpm; PM_ARENA for node_arena; search layer host-only guards; TecoMatcher.SmokeBinaryRuns"
+    },
+    "driver": {
+      "status": "completed",
+      "completed_at_utc": "2026-05-18T13:35:13Z",
+      "commit_sha": "0d4448ea",
+      "notes": "stage 6: teco_driver_device.scpp + pymatching_teco_driver; PM_DEV on mwpm_decoding functions; #ifndef __TECOCC__ guards for decode_to_edges/correlated paths; TecoDriver.SmokeBinaryRuns"
+    },
+    "kernel_glue": {
+      "status": "completed",
+      "completed_at_utc": "2026-05-18T13:44:34Z",
+      "commit_sha": "a9d0bb8e",
+      "notes": "stage 7: teco_decode_kernel.scpp rebuilds pm::MatchingGraph from CSR snapshot, constructs pm::Mwpm on device, calls pm::decode_detection_events; TecoDecoder.LineChainD3DecodesCorrectly verifies obs_mask=0x3 weight=4 on d=3 line chain"
+    },
+    "diff_tier1": {
+      "status": "completed",
+      "completed_at_utc": "2026-05-18T13:48:21Z",
+      "commit_sha": "21b52c05",
+      "notes": "stage 8: TecoTier1.* suite with 6 cases (LineChainD3, LineChainD5, Bypass, DisjointMultiPair, BoundaryPair, SmallGrid); all differential assertions pass"
+    },
+    "diff_surface": {
+      "status": "completed",
+      "completed_at_utc": "2026-05-18T14:36:22Z",
+      "commit_sha": "4e48b0fd",
+      "notes": "stage 9: TecoDiffSurfaceCode.D{3,5,7,9} via Stim rotated_memory_z DEM; all pass differential check; 0 UNSUPPORTED"
+    },
+    "perf_opt": {
+      "status": "completed",
+      "completed_at_utc": "2026-05-18T16:20:00Z",
+      "notes": "persistent-context API; Arena alloc_default_constructed always placement-news; Mwpm::reset with arena.clear; d=7 batch 1656 us/shot; 22 teco + 116 CPU tests pass"
+    },
+    "use_batch": {
+      "status": "pending",
+      "notes": "migrate TecoDiffSurfaceCode + TecoTier1 from single-shot wrapper to TecoSession batch API"
+    }
   }
 }
