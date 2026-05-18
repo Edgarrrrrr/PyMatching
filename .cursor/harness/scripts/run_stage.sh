@@ -31,6 +31,13 @@ if [[ -z "${CURSOR_API_KEY:-}" ]]; then
     exit 3
 fi
 
+# cursor-agent prefers HTTPS_PROXY env vars over proxychains4's LD_PRELOAD
+# (proxychains is flaky inside the cursor-agent worker subprocess; the env
+# var approach goes straight through node's HTTP agent.)
+export HTTPS_PROXY="${HTTPS_PROXY:-http://127.0.0.1:7899}"
+export HTTP_PROXY="${HTTP_PROXY:-http://127.0.0.1:7899}"
+export NO_PROXY="${NO_PROXY:-localhost,127.0.0.1}"
+
 mkdir -p "${HARNESS_DIR}/logs" "${HARNESS_DIR}/state"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 LOG="${HARNESS_DIR}/logs/stage-${STAGE}-${STAMP}.log"
@@ -58,19 +65,14 @@ if [[ -n "${MODEL}" ]]; then
     CURSOR_ARGS+=(--model "${MODEL}")
 fi
 
-# Outbound traffic to cursor's API requires the local clash proxy.
-USE_PROXY="${CURSOR_USE_PROXY:-1}"
-if [[ "${USE_PROXY}" == "1" ]] && command -v proxychains4 >/dev/null 2>&1; then
-    AGENT_CMD=(proxychains4 -q cursor-agent "${CURSOR_ARGS[@]}")
-else
-    AGENT_CMD=(cursor-agent "${CURSOR_ARGS[@]}")
-fi
+AGENT_CMD=(cursor-agent "${CURSOR_ARGS[@]}")
 
 {
     echo "=== run_stage.sh start ${STAMP} ==="
     echo "stage:   ${STAGE}"
     echo "model:   ${MODEL:-<default>}"
     echo "prompt:  $(wc -c < "${PROMPT_TMP}") bytes"
+    echo "proxy:   HTTPS_PROXY=${HTTPS_PROXY}"
     echo "cmd:     ${AGENT_CMD[*]} <prompt>"
     echo
     cd "${PYMATCHING_REPO}"
@@ -83,7 +85,6 @@ fi
 RC=${PIPESTATUS[0]}
 rm -f "${PROMPT_TMP}"
 
-# Best-effort: surface STATUS.json after the run.
 if [[ -f "${HARNESS_DIR}/state/STATUS.json" ]]; then
     echo
     echo "--- STATUS.json after run ---"

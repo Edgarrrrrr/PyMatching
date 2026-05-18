@@ -300,13 +300,37 @@ if(PYMATCHING_ENABLE_TECO)
     add_custom_target(pymatching_teco_matcher ALL
         DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_matcher_device.out")
 
-    add_dependencies(pymatching_tests pymatching_teco_leaves pymatching_teco_flooder pymatching_teco_matcher)
+    # ---- Driver-layer tecocc TU (Stage 6) ----
+    set(TECO_DRIVER_DEVICE_SCPP "${TECO_DIR}/kernels/teco_driver_device.scpp")
+    set(TECO_DRIVER_UPSTREAM
+        ${TECO_MATCHER_UPSTREAM}
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/driver/mwpm_decoding.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/driver/mwpm_decoding.cc")
+    add_custom_command(
+        OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_driver_device.out"
+        COMMAND
+            "${TECOCC_EXECUTABLE}"
+            -std=c++17
+            "${TECO_DRIVER_DEVICE_SCPP}"
+            -I "${CMAKE_CURRENT_SOURCE_DIR}/src"
+            -o "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_driver_device.out"
+        DEPENDS
+            "${TECO_DRIVER_DEVICE_SCPP}"
+            ${TECO_DRIVER_UPSTREAM}
+            ${TECO_DEVICE_HEADERS}
+        COMMENT "Compiling PyMatching Teco driver-layer smoke binary"
+        VERBATIM)
+    add_custom_target(pymatching_teco_driver ALL
+        DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_driver_device.out")
+
+    add_dependencies(pymatching_tests pymatching_teco_leaves pymatching_teco_flooder pymatching_teco_matcher pymatching_teco_driver)
 
     target_compile_definitions(pymatching_tests
         PRIVATE
             "PYMATCHING_TECO_LEAVES_SMOKE=\"${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_leaves_device.out\""
             "PYMATCHING_TECO_FLOODER_SMOKE=\"${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_flooder_device.out\""
-            "PYMATCHING_TECO_MATCHER_SMOKE=\"${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_matcher_device.out\"")
+            "PYMATCHING_TECO_MATCHER_SMOKE=\"${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_matcher_device.out\""
+            "PYMATCHING_TECO_DRIVER_SMOKE=\"${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_driver_device.out\"")
 
     # ---- Attach the host adapter and runtime to every consumer target ----
     target_sources(pymatching         PRIVATE ${TECO_HOST_SOURCES})

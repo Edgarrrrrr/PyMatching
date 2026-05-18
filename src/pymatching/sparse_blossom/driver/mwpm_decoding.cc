@@ -16,7 +16,9 @@
 
 #include "pymatching/sparse_blossom/driver/mwpm_decoding.h"
 
+#ifndef __TECOCC__
 #include "pymatching/sparse_blossom/driver/user_graph.h"
+#endif
 
 PM_DEV pm::ExtendedMatchingResult::ExtendedMatchingResult() : obs_crossed(), weight(0) {
 }
@@ -29,12 +31,15 @@ PM_DEV bool pm::ExtendedMatchingResult::operator!=(const ExtendedMatchingResult&
     return !(rhs == *this);
 }
 
-pm::ExtendedMatchingResult::ExtendedMatchingResult(size_t num_observables)
-    : obs_crossed(num_observables, 0), weight(0) {
+PM_DEV pm::ExtendedMatchingResult::ExtendedMatchingResult(size_t num_observables)
+    : obs_crossed(), weight(0) {
+    obs_crossed.resize(num_observables);
+    for (size_t i = 0; i < num_observables; i++)
+        obs_crossed[i] = 0;
 }
 
-pm::ExtendedMatchingResult::ExtendedMatchingResult(PM_VECTOR_OF(uint8_t, pm::caps::DETECTIONS_PER_SHOT) obs_crossed, total_weight_int weight)
-    : obs_crossed(std::move(obs_crossed)), weight(weight) {
+PM_DEV pm::ExtendedMatchingResult::ExtendedMatchingResult(PM_VECTOR_OF(uint8_t, pm::caps::DETECTIONS_PER_SHOT) obs_crossed, total_weight_int weight)
+    : obs_crossed(pm::dev::move(obs_crossed)), weight(weight) {
 }
 
 PM_DEV pm::ExtendedMatchingResult& pm::ExtendedMatchingResult::operator+=(const ExtendedMatchingResult& rhs) {
@@ -53,78 +58,70 @@ PM_DEV pm::ExtendedMatchingResult pm::ExtendedMatchingResult::operator+(const Ex
 }
 
 PM_DEV void pm::fill_bit_vector_from_obs_mask(pm::obs_int obs_mask, uint8_t* obs_begin_ptr, size_t num_observables) {
-    PM_DEV auto max_obs = sizeof(pm::obs_int) * 8;
+    auto max_obs = sizeof(pm::obs_int) * 8;
     if (num_observables > max_obs)
-        PM_DEV PM_THROW(std::invalid_argument("Too many observables"));
+        PM_THROW(std::invalid_argument("Too many observables"));
     for (size_t i = 0; i < num_observables; i++)
         *(obs_begin_ptr + i) ^= (obs_mask & ((pm::obs_int)1 << i)) >> i;
 }
 
 PM_DEV pm::obs_int pm::bit_vector_to_obs_mask(const PM_VECTOR_OF(uint8_t, pm::caps::DETECTIONS_PER_SHOT)& bit_vector) {
-    PM_DEV auto num_observables = bit_vector.size();
-    PM_DEV auto max_obs = sizeof(pm::obs_int) * 8;
+    auto num_observables = bit_vector.size();
+    auto max_obs = sizeof(pm::obs_int) * 8;
     if (num_observables > max_obs)
-        PM_DEV PM_THROW(std::invalid_argument("Too many observables"));
+        PM_THROW(std::invalid_argument("Too many observables"));
     pm::obs_int obs_mask = 0;
     for (size_t i = 0; i < num_observables; i++)
         obs_mask ^= bit_vector[i] << i;
     return obs_mask;
 }
 
+#ifndef __TECOCC__
 pm::Mwpm pm::detector_error_model_to_mwpm(
     const stim::DetectorErrorModel& detector_error_model,
     pm::weight_int num_distinct_weights,
     bool ensure_search_flooder_included,
     bool enable_correlations) {
     auto user_graph =
-        PM_DEV pm::detector_error_model_to_user_graph(detector_error_model, enable_correlations, num_distinct_weights);
+        pm::detector_error_model_to_user_graph(detector_error_model, enable_correlations, num_distinct_weights);
     return user_graph.to_mwpm(num_distinct_weights, ensure_search_flooder_included);
 }
+#endif
 
 PM_DEV void process_timeline_until_completion(pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events) {
     if (!mwpm.flooder.queue.empty()) {
-        PM_DEV PM_THROW(std::invalid_argument("!mwpm.flooder.queue.empty()"));
+        PM_THROW(std::invalid_argument("!mwpm.flooder.queue.empty()"));
     }
     mwpm.flooder.queue.cur_time = 0;
 
     if (mwpm.flooder.negative_weight_detection_events.empty()) {
-        // Just add detection events if graph has no negative weights
         for (auto& detection : detection_events) {
             if (detection >= mwpm.flooder.graph.nodes.size())
-                PM_THROW(std::invalid_argument(
-                    "The detection event with index " + std::to_string(detection) +
-                    " does not correspond to a node in the graph, which only has " +
-                    std::to_string(mwpm.flooder.graph.nodes.size()) + " nodes."));
+                PM_THROW(std::invalid_argument("detection event index out of range"));
             if (detection + 1 > mwpm.flooder.graph.is_user_graph_boundary_node.size() ||
                 !mwpm.flooder.graph.is_user_graph_boundary_node[detection])
                 mwpm.create_detection_event(&mwpm.flooder.graph.nodes[detection]);
         }
 
     } else {
-        // First mark nodes with negative weight detection events
         for (auto& det : mwpm.flooder.negative_weight_detection_events) {
             mwpm.flooder.graph.nodes[det].radius_of_arrival = 1;
         }
 
-        // Now add detection events for unmarked nodes
         for (auto& detection : detection_events) {
             if (detection >= mwpm.flooder.graph.nodes.size())
-                PM_THROW(std::invalid_argument(
-                    "Detection event index `" + std::to_string(detection) +
-                    "` is larger than any detector node index in the graph."));
+                PM_THROW(std::invalid_argument("detection event index out of range"));
             if (!mwpm.flooder.graph.nodes[detection].radius_of_arrival) {
                 if (detection + 1 > mwpm.flooder.graph.is_user_graph_boundary_node.size() ||
                     !mwpm.flooder.graph.is_user_graph_boundary_node[detection])
                     mwpm.create_detection_event(&mwpm.flooder.graph.nodes[detection]);
             } else {
-                // Unmark node
                 mwpm.flooder.graph.nodes[detection].radius_of_arrival = 0;
             }
         }
 
         for (auto& det : mwpm.flooder.negative_weight_detection_events) {
             if (mwpm.flooder.graph.nodes[det].radius_of_arrival) {
-                // Add a detection event if the node is still marked
                 mwpm.flooder.graph.nodes[det].radius_of_arrival = 0;
                 mwpm.create_detection_event(&mwpm.flooder.graph.nodes[det]);
             }
@@ -132,89 +129,90 @@ PM_DEV void process_timeline_until_completion(pm::Mwpm& mwpm, const PM_VECTOR_OF
     }
 
     while (true) {
-        PM_DEV auto event = mwpm.flooder.run_until_next_mwpm_notification();
+        auto event = mwpm.flooder.run_until_next_mwpm_notification();
         if (event.event_type == pm::NO_EVENT)
             break;
         mwpm.process_event(event);
     }
 
-    // If some alternating tree nodes remain, a perfect matching cannot be found
     if (mwpm.node_arena.allocated.size() != mwpm.node_arena.available.size()) {
         mwpm.reset();
-        PM_THROW(std::invalid_argument(
-            "No perfect matching could be found. This likely means that the syndrome has odd "
-            "parity in the support of a connected component without a boundary."));
+        PM_THROW(std::invalid_argument("No perfect matching could be found"));
     }
 }
 
-pm::MatchingResult shatter_blossoms_for_all_detection_events_and_extract_obs_mask_and_weight(
-    PM_DEV pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events) {
+PM_DEV pm::MatchingResult shatter_blossoms_for_all_detection_events_and_extract_obs_mask_and_weight(
+    pm::Mwpm& mwpm, const uint64_t* events, size_t num_events) {
     pm::MatchingResult res;
-    for (auto& i : detection_events) {
+    for (size_t idx = 0; idx < num_events; idx++) {
+        auto i = events[idx];
         if (mwpm.flooder.graph.nodes[i].region_that_arrived)
             res += mwpm.shatter_blossom_and_extract_matches(mwpm.flooder.graph.nodes[i].region_that_arrived_top);
     }
     return res;
 }
 
+#ifndef __TECOCC__
 void shatter_blossoms_for_all_detection_events_and_extract_match_edges(
-    PM_DEV pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events) {
+    pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events) {
     for (auto& i : detection_events) {
         if (mwpm.flooder.graph.nodes[i].region_that_arrived)
             mwpm.shatter_blossom_and_extract_match_edges(
                 mwpm.flooder.graph.nodes[i].region_that_arrived_top, mwpm.flooder.match_edges);
     }
 }
+#endif
 
-pm::MatchingResult pm::decode_detection_events_for_up_to_64_observables(
-    PM_DEV pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events, bool edge_correlations) {
+PM_DEV pm::MatchingResult pm::decode_detection_events_for_up_to_64_observables(
+    pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events, bool edge_correlations) {
+#ifndef __TECOCC__
     if (edge_correlations) {
-        // Edge correlations might also be called 2-pass matching. This is the slowest and
-        // highest-accuracy reweighting rule for correlated decoding in which we first decode to edges,
-        // and then reweight the associated edges conditioned on the assumption that an error occurred
-        // at that edge.
-        PM_DEV PM_VECTOR_OF(int64_t, pm::caps::DETECTIONS_PER_SHOT) edges;
+        PM_VECTOR_OF(int64_t, pm::caps::DETECTIONS_PER_SHOT) edges;
         decode_detection_events_to_edges(mwpm, detection_events, edges);
         mwpm.flooder.graph.reweight_for_edges(edges);
         mwpm.search_flooder.graph.reweight_for_edges(edges);
     }
+#endif
 
     process_timeline_until_completion(mwpm, detection_events);
-    PM_DEV auto res = shatter_blossoms_for_all_detection_events_and_extract_obs_mask_and_weight(mwpm, detection_events);
+    auto res = shatter_blossoms_for_all_detection_events_and_extract_obs_mask_and_weight(
+        mwpm, detection_events.data(), detection_events.size());
     if (!mwpm.flooder.negative_weight_detection_events.empty())
         res += shatter_blossoms_for_all_detection_events_and_extract_obs_mask_and_weight(
-            mwpm, mwpm.flooder.negative_weight_detection_events);
+            mwpm, mwpm.flooder.negative_weight_detection_events.data(),
+            mwpm.flooder.negative_weight_detection_events.size());
     res.obs_mask ^= mwpm.flooder.negative_weight_obs_mask;
     res.weight += mwpm.flooder.negative_weight_sum;
 
+#ifndef __TECOCC__
     if (edge_correlations) {
         mwpm.flooder.graph.undo_reweights();
         mwpm.search_flooder.graph.undo_reweights();
     }
+#endif
 
     return res;
 }
 
-void pm::decode_detection_events(
+PM_DEV void pm::decode_detection_events(
     pm::Mwpm& mwpm,
     const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events,
     uint8_t* obs_begin_ptr,
     pm::total_weight_int& weight,
     bool edge_correlations) {
+#ifndef __TECOCC__
     if (edge_correlations) {
-        // Edge correlations might also be called 2-pass matching. This is the slowest and
-        // highest-accuracy reweighting rule for correlated decoding in which we first decode to edges,
-        // and then reweight the associated edges conditioned on the assumption that an error occurred
-        // at that edge.
-        PM_DEV PM_VECTOR_OF(int64_t, pm::caps::DETECTIONS_PER_SHOT) edges;
+        PM_VECTOR_OF(int64_t, pm::caps::DETECTIONS_PER_SHOT) edges;
         decode_detection_events_to_edges(mwpm, detection_events, edges);
         mwpm.flooder.graph.reweight_for_edges(edges);
         mwpm.search_flooder.graph.reweight_for_edges(edges);
     }
+#endif
 
     size_t num_observables = mwpm.flooder.graph.num_observables;
     process_timeline_until_completion(mwpm, detection_events);
 
+#ifndef __TECOCC__
     if (num_observables > sizeof(pm::obs_int) * 8) {
         mwpm.flooder.match_edges.clear();
         shatter_blossoms_for_all_detection_events_and_extract_match_edges(mwpm, detection_events);
@@ -223,33 +221,35 @@ void pm::decode_detection_events(
                 mwpm, mwpm.flooder.negative_weight_detection_events);
         mwpm.extract_paths_from_match_edges(mwpm.flooder.match_edges, obs_begin_ptr, weight);
 
-        // XOR negative weight observables
         for (auto& obs : mwpm.flooder.negative_weight_observables)
             *(obs_begin_ptr + obs) ^= 1;
-        // Add negative weight sum to blossom solution weight
         weight += mwpm.flooder.negative_weight_sum;
 
-    } else {
+    } else
+#endif
+    {
         pm::MatchingResult bit_packed_res =
-            shatter_blossoms_for_all_detection_events_and_extract_obs_mask_and_weight(mwpm, detection_events);
+            shatter_blossoms_for_all_detection_events_and_extract_obs_mask_and_weight(
+                mwpm, detection_events.data(), detection_events.size());
         if (!mwpm.flooder.negative_weight_detection_events.empty())
             bit_packed_res += shatter_blossoms_for_all_detection_events_and_extract_obs_mask_and_weight(
-                mwpm, mwpm.flooder.negative_weight_detection_events);
-        // XOR in negative weight observable mask
+                mwpm, mwpm.flooder.negative_weight_detection_events.data(),
+                mwpm.flooder.negative_weight_detection_events.size());
         bit_packed_res.obs_mask ^= mwpm.flooder.negative_weight_obs_mask;
-        // Translate observable mask into bit vector
         fill_bit_vector_from_obs_mask(bit_packed_res.obs_mask, obs_begin_ptr, num_observables);
-        // Add negative weight sum to blossom solution weight
         weight = bit_packed_res.weight + mwpm.flooder.negative_weight_sum;
     }
 
+#ifndef __TECOCC__
     if (edge_correlations) {
         mwpm.flooder.graph.undo_reweights();
         mwpm.search_flooder.graph.undo_reweights();
     }
+#endif
 }
 
-PM_DEV void pm::decode_detection_events_to_match_edges(pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events) {
+#ifndef __TECOCC__
+void pm::decode_detection_events_to_match_edges(pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events) {
     if (mwpm.flooder.negative_weight_sum != 0)
         PM_THROW(std::invalid_argument(
             "Decoding to matched detection events not supported for graphs containing edges with negative weights."));
@@ -258,17 +258,17 @@ PM_DEV void pm::decode_detection_events_to_match_edges(pm::Mwpm& mwpm, const PM_
     shatter_blossoms_for_all_detection_events_and_extract_match_edges(mwpm, detection_events);
 }
 
-PM_DEV void flip_edge(const pm::SearchGraphEdge& edge) {
+static void flip_edge(const pm::SearchGraphEdge& edge) {
     edge.detector_node->neighbor_markers[edge.neighbor_index] ^= pm::FLIPPED;
     auto neighbor = edge.detector_node->neighbors[edge.neighbor_index];
     if (neighbor) {
-        PM_DEV auto idx_from_neighbor = neighbor->index_of_neighbor(edge.detector_node);
+        auto idx_from_neighbor = neighbor->index_of_neighbor(edge.detector_node);
         neighbor->neighbor_markers[idx_from_neighbor] ^= pm::FLIPPED;
     }
 }
 
 void pm::decode_detection_events_to_edges(
-    PM_DEV pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events, PM_VECTOR_OF(int64_t, pm::caps::DETECTIONS_PER_SHOT)& edges) {
+    pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events, PM_VECTOR_OF(int64_t, pm::caps::DETECTIONS_PER_SHOT)& edges) {
     if (mwpm.flooder.graph.nodes.size() != mwpm.search_flooder.graph.nodes.size()) {
         PM_THROW(std::invalid_argument(
             "Mwpm object does not contain search flooder, which is required to decode to edges."));
@@ -328,7 +328,7 @@ void pm::decode_detection_events_to_edges(
 }
 
 void pm::decode_detection_events_to_edges_with_edge_correlations(
-    PM_DEV pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events, PM_VECTOR_OF(int64_t, pm::caps::DETECTIONS_PER_SHOT)& edges) {
+    pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events, PM_VECTOR_OF(int64_t, pm::caps::DETECTIONS_PER_SHOT)& edges) {
     decode_detection_events_to_edges(mwpm, detection_events, edges);
     mwpm.flooder.graph.reweight_for_edges(edges);
     mwpm.search_flooder.graph.reweight_for_edges(edges);
@@ -339,3 +339,4 @@ void pm::decode_detection_events_to_edges_with_edge_correlations(
     mwpm.flooder.graph.undo_reweights();
     mwpm.search_flooder.graph.undo_reweights();
 }
+#endif

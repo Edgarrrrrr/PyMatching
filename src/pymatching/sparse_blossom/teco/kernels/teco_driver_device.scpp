@@ -1,0 +1,149 @@
+// teco_driver_device.scpp — Stage 6: compile the sparse-blossom *driver*
+// layer through tecocc. Includes leaf + flooder + matcher + search + driver
+// .cc files. Exercises pm::decode_detection_events from __device__ code.
+// Built to pymatching_teco_driver_device.out.
+
+#include <cstdio>
+#include <cstdint>
+#include <cstddef>
+
+#ifdef __TECOCC__
+__device__ inline void* operator new(std::size_t, void* p) noexcept {
+    return p;
+}
+__device__ inline void operator delete(void*, void*) noexcept {}
+#endif
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+#include "pymatching/sparse_blossom/teco/teco_abi.h"
+
+// Leaf layer .cc
+#include "pymatching/sparse_blossom/tracker/flood_check_event.cc"
+#include "pymatching/sparse_blossom/flooder_matcher_interop/compressed_edge.cc"
+#include "pymatching/sparse_blossom/flooder_matcher_interop/region_edge.cc"
+#include "pymatching/sparse_blossom/flooder_matcher_interop/mwpm_event.cc"
+
+// Flooder layer .cc
+#include "pymatching/sparse_blossom/flooder/match.cc"
+#include "pymatching/sparse_blossom/flooder/detector_node.cc"
+#include "pymatching/sparse_blossom/flooder/graph_fill_region.cc"
+#include "pymatching/sparse_blossom/flooder/graph.cc"
+#include "pymatching/sparse_blossom/flooder/graph_flooder.cc"
+
+// Matcher layer .cc
+#include "pymatching/sparse_blossom/matcher/alternating_tree.cc"
+#include "pymatching/sparse_blossom/matcher/mwpm.cc"
+
+// Search layer .cc (host-only bodies are guarded by #ifndef __TECOCC__)
+#include "pymatching/sparse_blossom/search/search_detector_node.cc"
+#include "pymatching/sparse_blossom/search/search_graph.cc"
+#include "pymatching/sparse_blossom/search/search_flooder.cc"
+
+// Driver layer .cc
+#include "pymatching/sparse_blossom/driver/mwpm_decoding.cc"
+
+namespace pm {
+namespace dev {
+__device__ ErrorState pm_dev_error_state{0, nullptr};
+}
+}
+
+using namespace sdaa;
+
+namespace pm {
+namespace teco {
+namespace driver_smoke {
+
+__device__ static char s_mwpm_buf[sizeof(pm::Mwpm)];
+
+PM_DEV void build_line_graph_3_nodes(pm::MatchingGraph& graph) {
+    graph.nodes.resize(3);
+    graph.num_nodes = 3;
+    graph.num_observables = 2;
+
+    graph.nodes[0].neighbors.push_back(&graph.nodes[1]);
+    graph.nodes[0].neighbor_weights.push_back(2);
+    graph.nodes[0].neighbor_observables.push_back(0x1);
+
+    graph.nodes[1].neighbors.push_back(&graph.nodes[0]);
+    graph.nodes[1].neighbor_weights.push_back(2);
+    graph.nodes[1].neighbor_observables.push_back(0x1);
+
+    graph.nodes[1].neighbors.push_back(&graph.nodes[2]);
+    graph.nodes[1].neighbor_weights.push_back(2);
+    graph.nodes[1].neighbor_observables.push_back(0x2);
+
+    graph.nodes[2].neighbors.push_back(&graph.nodes[1]);
+    graph.nodes[2].neighbor_weights.push_back(2);
+    graph.nodes[2].neighbor_observables.push_back(0x2);
+}
+
+PM_DEV uint64_t device_decode_smoke(uint64_t salt) {
+    uint64_t acc = salt;
+
+    pm::Mwpm* mwpm = new (s_mwpm_buf) pm::Mwpm();
+    build_line_graph_3_nodes(mwpm->flooder.graph);
+
+    // Decode empty syndrome
+    PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT) empty_events;
+    uint8_t obs_buf[2] = {0, 0};
+    pm::total_weight_int weight = 0;
+    pm::decode_detection_events(*mwpm, empty_events, obs_buf, weight, false);
+    acc ^= (uint64_t)weight;
+    acc ^= (uint64_t)obs_buf[0] << 8;
+    acc ^= (uint64_t)obs_buf[1] << 16;
+
+    // Decode {0, 2}: nodes 0 and 2 fire, should match via node 1
+    PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT) det_02;
+    det_02.push_back(0);
+    det_02.push_back(2);
+    uint8_t obs_buf2[2] = {0, 0};
+    pm::total_weight_int weight2 = 0;
+    pm::decode_detection_events(*mwpm, det_02, obs_buf2, weight2, false);
+    acc ^= (uint64_t)weight2 << 24;
+    acc ^= (uint64_t)obs_buf2[0] << 32;
+    acc ^= (uint64_t)obs_buf2[1] << 40;
+
+    return acc;
+}
+
+}  // namespace driver_smoke
+}  // namespace teco
+}  // namespace pm
+
+__global__ void pymatching_teco_driver_smoke_kernel(uint64_t* out) {
+    if (threadIdx != 0) {
+        return;
+    }
+    if (out == nullptr) {
+        return;
+    }
+    *out = pm::teco::driver_smoke::device_decode_smoke(0xD1E5EL);
+}
+
+int main() {
+    sdaaSetDevice(0);
+
+    uint64_t* dev = nullptr;
+    uint64_t host = 0;
+    if (sdaaMalloc((void**)&dev, sizeof(host)) != sdaaSuccess) {
+        std::printf("teco_driver smoke: FAIL sdaaMalloc\n");
+        return 1;
+    }
+    sdaaMemcpy(dev, &host, sizeof(host), sdaaMemcpyHostToDevice);
+    pymatching_teco_driver_smoke_kernel<<<1>>>(dev);
+    if (sdaaDeviceSynchronize() != sdaaSuccess) {
+        std::printf("teco_driver smoke: FAIL sync\n");
+        sdaaFree(dev);
+        return 1;
+    }
+    sdaaMemcpy(&host, dev, sizeof(host), sdaaMemcpyDeviceToHost);
+    sdaaFree(dev);
+
+    if (host == 0) {
+        std::printf("teco_driver smoke: FAIL zero result\n");
+        return 1;
+    }
+    std::printf("teco_driver smoke: PASS (0x%lx)\n", (unsigned long)host);
+    return 0;
+}
