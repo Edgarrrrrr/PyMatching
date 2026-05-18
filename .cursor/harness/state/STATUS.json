@@ -1,6 +1,6 @@
 {
-  "current_stage": "diff_surface",
-  "updated_at_utc": "2026-05-18T13:47:00Z",
+  "current_stage": "done",
+  "updated_at_utc": "2026-05-18T14:38:00Z",
   "stages": {
     "skeleton":     { "status": "completed", "notes": "stage 1 plumbing: empty __global__ kernel, host runtime, CMake glue" },
     "dev_compat":   { "status": "completed", "notes": "stage 2 pm::dev veneer (Vector/Map/Set/UnorderedMap/Optional/sort/find_if/bit_width); PmDevHostVeneer.* gtests pass" },
@@ -10,6 +10,6 @@
     "driver":       { "status": "completed", "completed_at_utc": "2026-05-18T13:00:00Z", "notes": "stage 6: teco_driver_device.scpp + pymatching_teco_driver; PM_DEV on mwpm_decoding functions; #ifndef __TECOCC__ guards for decode_to_edges/correlated paths; TecoDriver.SmokeBinaryRuns verifies decode on device" },
     "kernel_glue":  { "status": "completed", "completed_at_utc": "2026-05-18T13:44:00Z", "notes": "stage 7: teco_decode_kernel.scpp now rebuilds pm::MatchingGraph from CSR snapshot, constructs pm::Mwpm on device, calls pm::decode_detection_events; TecoDecoder.LineChainD3DecodesCorrectly verifies correct obs_mask=0x3 weight=4 on d=3 line chain; standalone smoke tests both empty and non-empty syndromes" },
     "diff_tier1":   { "status": "completed", "completed_at_utc": "2026-05-18T13:47:00Z", "notes": "stage 8: TecoTier1.* suite with 6 cases (LineChainD3, LineChainD5, Bypass, DisjointMultiPair, BoundaryPair, SmallGrid); all differential assertions pass — obs_crossed and weight match CPU exactly; 0 UNSUPPORTED" },
-    "diff_surface": { "status": "pending" }
+    "diff_surface": { "status": "completed", "completed_at_utc": "2026-05-18T14:38:00Z", "notes": "stage 9: TecoDiffSurfaceCode.{D3,D5,D7,D9} — 12 (d,p) combinations × 200 shots = 2400 differential assertions; 0 mismatches, 0 UNSUPPORTED; capacity bumps (NEIGHBORS_PER_NODE 8→16, NODES_PER_GRAPH 512→1024, TECO_MAX_EDGES 2048→8192) for circuit-level DEM; docs/teco_surface_code_bench.md records parameters" }
   }
 }

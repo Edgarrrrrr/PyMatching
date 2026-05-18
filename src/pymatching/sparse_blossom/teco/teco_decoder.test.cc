@@ -1,10 +1,11 @@
-// Teco decoder tests: smoke tests (stage 1/7) and differential tier-1 tests
-// (stage 8) that compare device kernel results against the CPU decoder.
+// Teco decoder tests: smoke tests (stage 1/7), differential tier-1 tests
+// (stage 8), and surface-code DEM differential tests (stage 9).
 
 #include "pymatching/sparse_blossom/teco/teco_decoder.h"
 
 #include <array>
 #include <cstdio>
+#include <random>
 #include <string>
 #include <sys/wait.h>
 #include <vector>
@@ -15,6 +16,7 @@
 #include "pymatching/sparse_blossom/flooder/graph.h"
 #include "pymatching/sparse_blossom/flooder/graph_flooder.h"
 #include "pymatching/sparse_blossom/matcher/mwpm.h"
+#include "stim.h"
 
 namespace {
 
@@ -276,4 +278,126 @@ TEST(TecoTier1, SmallGrid) {
          {0, 5, 30, {7}}},
         {},
         {{{0, 5}}, {{1, 4}}, {{0, 1, 4, 5}}, {{}}});
+}
+
+// ---------------------------------------------------------------------------
+// TecoDiffSurfaceCode: Stim surface-code DEM differential test (stage 9).
+// For each (d, p) combination, generate a rotated surface-code DEM, sample
+// shots, and verify that the device kernel produces identical obs_crossed
+// and weight to the CPU decoder.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+struct SurfaceCodeShotSet {
+    stim::DetectorErrorModel dem;
+    std::vector<std::vector<uint64_t>> shots;
+};
+
+SurfaceCodeShotSet generate_surface_code_shots(
+    uint32_t distance, double physical_error_rate, size_t num_shots, uint64_t seed) {
+    stim::CircuitGenParameters params(distance, distance, "rotated_memory_z");
+    params.after_clifford_depolarization = physical_error_rate;
+    auto gen = stim::generate_surface_code_circuit(params);
+    auto dem = stim::circuit_to_dem(gen.circuit);
+
+    std::mt19937_64 rng(seed);
+    stim::DemSampler<stim::MAX_BITWORD_WIDTH> sampler(
+        stim::DetectorErrorModel(dem), std::move(rng), num_shots);
+    sampler.resample(false);
+
+    std::vector<std::vector<uint64_t>> shots;
+    shots.reserve(num_shots);
+    for (size_t s = 0; s < num_shots; s++) {
+        std::vector<uint64_t> dets;
+        for (uint64_t d = 0; d < sampler.num_detectors; d++) {
+            if (sampler.det_buffer[d][s]) {
+                dets.push_back(d);
+            }
+        }
+        shots.push_back(std::move(dets));
+    }
+    return {std::move(dem), std::move(shots)};
+}
+
+void run_surface_code_differential(
+    uint32_t distance, double physical_error_rate, size_t num_shots, uint64_t seed) {
+    auto data = generate_surface_code_shots(distance, physical_error_rate, num_shots, seed);
+    const pm::weight_int num_distinct_weights = 10000;
+    auto mwpm = pm::detector_error_model_to_mwpm(data.dem, num_distinct_weights);
+    size_t num_nodes = mwpm.flooder.graph.nodes.size();
+    size_t num_obs = mwpm.flooder.graph.num_observables;
+
+    ASSERT_LE(num_nodes, pm::teco::TECO_MAX_NODES)
+        << "d=" << distance << " p=" << physical_error_rate
+        << " produced " << num_nodes << " nodes, exceeds TECO_MAX_NODES="
+        << pm::teco::TECO_MAX_NODES;
+
+    for (size_t si = 0; si < data.shots.size(); si++) {
+        SCOPED_TRACE(
+            "d=" + std::to_string(distance) +
+            " p=" + std::to_string(physical_error_rate) +
+            " shot[" + std::to_string(si) + "]" +
+            " dets=" + std::to_string(data.shots[si].size()));
+        const auto& dets = data.shots[si];
+
+        // Device decode (reads from mwpm, no mutation).
+        auto teco_result = pm::teco::decode_detection_events_single_spe(mwpm, dets);
+        ASSERT_NE(teco_result.status, pm::teco::TecoStatus::UNSUPPORTED)
+            << "kernel returned UNSUPPORTED: " << teco_result.message;
+        ASSERT_EQ(teco_result.status, pm::teco::TecoStatus::SUCCESS)
+            << "kernel error: " << teco_result.message;
+
+        // CPU decode (mutates then resets mwpm state internally).
+        auto cpu_result = pm::decode_detection_events_for_up_to_64_observables(
+            mwpm, dets, /*edge_correlations=*/false);
+
+        // Compare obs_crossed.  Both use the same discretisation, so exact
+        // match is expected.  Tolerance note: the weight discretisation is
+        // identical between CPU and device because the same MatchingGraph
+        // (same integer weights) is used; therefore we assert exact equality.
+        ASSERT_EQ(teco_result.obs_crossed.size(), num_obs);
+        uint64_t cpu_obs_mask = cpu_result.obs_mask;
+        for (size_t i = 0; i < num_obs; i++) {
+            uint8_t cpu_bit = (cpu_obs_mask >> i) & 1u;
+            EXPECT_EQ(teco_result.obs_crossed[i], cpu_bit)
+                << "obs mismatch at index " << i;
+        }
+        EXPECT_EQ(teco_result.weight, cpu_result.weight)
+            << "weight mismatch";
+    }
+}
+
+}  // namespace
+
+TEST(TecoDiffSurfaceCode, D3) {
+    const double error_rates[] = {1e-3, 3e-3, 1e-2};
+    for (double p : error_rates) {
+        SCOPED_TRACE("p=" + std::to_string(p));
+        run_surface_code_differential(3, p, 200, /*seed=*/300 + static_cast<uint64_t>(p * 1e6));
+    }
+}
+
+TEST(TecoDiffSurfaceCode, D5) {
+    const double error_rates[] = {1e-3, 3e-3, 1e-2};
+    for (double p : error_rates) {
+        SCOPED_TRACE("p=" + std::to_string(p));
+        run_surface_code_differential(5, p, 200, /*seed=*/500 + static_cast<uint64_t>(p * 1e6));
+    }
+}
+
+TEST(TecoDiffSurfaceCode, D7) {
+    const double error_rates[] = {1e-3, 3e-3, 1e-2};
+    for (double p : error_rates) {
+        SCOPED_TRACE("p=" + std::to_string(p));
+        run_surface_code_differential(7, p, 200, /*seed=*/700 + static_cast<uint64_t>(p * 1e6));
+    }
+}
+
+TEST(TecoDiffSurfaceCode, D9) {
+    const double error_rates[] = {1e-3, 3e-3, 1e-2};
+    for (double p : error_rates) {
+        SCOPED_TRACE("p=" + std::to_string(p));
+        run_surface_code_differential(9, p, 200, /*seed=*/900 + static_cast<uint64_t>(p * 1e6));
+    }
 }

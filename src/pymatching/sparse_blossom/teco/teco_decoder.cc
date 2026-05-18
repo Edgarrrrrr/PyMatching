@@ -113,6 +113,16 @@ TecoDecodeResult decode_detection_events_single_spe(
         result.message = "Shot has more detection events than TECO_MAX_DETECTIONS.";
         return result;
     }
+    for (size_t i = 0; i < graph.nodes.size(); i++) {
+        if (graph.nodes[i].neighbors.size() > pm::caps::NEIGHBORS_PER_NODE) {
+            result.status = TecoStatus::RESOURCE_LIMIT;
+            result.message = "Node " + std::to_string(i) + " has " +
+                std::to_string(graph.nodes[i].neighbors.size()) +
+                " neighbors, exceeds NEIGHBORS_PER_NODE=" +
+                std::to_string(pm::caps::NEIGHBORS_PER_NODE);
+            return result;
+        }
+    }
     for (uint64_t det : detection_events) {
         if (det >= snap.header.num_nodes) {
             result.status = TecoStatus::DEVICE_ERROR;
