@@ -17,9 +17,11 @@
 
 
 #include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+#ifndef __TECOCC__
 #include <map>
 #include <set>
 #include <unordered_map>
+#endif
 #include <vector>
 
 #include "pymatching/sparse_blossom/driver/implied_weights.h"
@@ -33,6 +35,7 @@ struct GraphFillRegion;
 struct PreviousWeight {
     weight_int* ptr;
     weight_int val;
+    PM_DEV PreviousWeight() : ptr(nullptr), val(0) {}
     PM_DEV PreviousWeight(weight_int* ptr, weight_int val) : ptr(ptr), val(val) {
     }
 };
@@ -59,51 +62,49 @@ class MatchingGraph {
     /// 16-bit ints.
     double normalising_constant;
     PM_DEV PM_VECTOR_OF(PreviousWeight, pm::caps::NODES_PER_GRAPH) previous_weights;
-    PM_DEV PM_MAP_OF(size_t, std::vector<std::vector<pm::ImpliedWeightUnconverted>>, pm::caps::IMPLIED_WEIGHT_RULES) edges_to_implied_weights_unconverted;
-    // Tracks whether the MatchingGraph was loaded from a DEM without enable_correlations. This is used to
-    // alert a user if they try to decode with enable_correlations=true, but forgot to load from the
-    // dem with enable_correlations=true.
+#ifndef __TECOCC__
+    PM_MAP_OF(size_t, std::vector<std::vector<pm::ImpliedWeightUnconverted>>, pm::caps::IMPLIED_WEIGHT_RULES) edges_to_implied_weights_unconverted;
+#endif
     bool loaded_from_dem_without_correlations = false;
 
     PM_DEV MatchingGraph();
     PM_DEV MatchingGraph(size_t num_nodes, size_t num_observables);
     PM_DEV MatchingGraph(size_t num_nodes, size_t num_observables, double normalising_constant);
     PM_DEV MatchingGraph(MatchingGraph&& graph) noexcept;
+#ifndef __TECOCC__
     void add_edge(
         size_t u,
         size_t v,
         signed_weight_int weight,
         const PM_VECTOR_OF(size_t, pm::caps::NODES_PER_GRAPH)& observables,
-        PM_DEV const PM_VECTOR_OF(pm::ImpliedWeightUnconverted, pm::caps::NODES_PER_GRAPH)& implied_weights_for_other_edges = {});
+        const PM_VECTOR_OF(pm::ImpliedWeightUnconverted, pm::caps::NODES_PER_GRAPH)& implied_weights_for_other_edges = {});
     void add_boundary_edge(
         size_t u,
         signed_weight_int weight,
         const PM_VECTOR_OF(size_t, pm::caps::NODES_PER_GRAPH)& observables,
-        PM_DEV const PM_VECTOR_OF(pm::ImpliedWeightUnconverted, pm::caps::NODES_PER_GRAPH)& implied_weights_for_other_edges = {});
+        const PM_VECTOR_OF(pm::ImpliedWeightUnconverted, pm::caps::NODES_PER_GRAPH)& implied_weights_for_other_edges = {});
+    void convert_implied_weights(double normalising_constant);
+    void undo_reweights();
+    void reweight(PM_VECTOR_OF(ImpliedWeight, pm::caps::NODES_PER_GRAPH)& implied_weights);
+    void reweight_for_edge(const int64_t& u, const int64_t& v);
+    void reweight_for_edges(const PM_VECTOR_OF(int64_t, pm::caps::NODES_PER_GRAPH)& edges);
+#endif
     PM_DEV void update_negative_weight_observables(const PM_VECTOR_OF(size_t, pm::caps::NODES_PER_GRAPH)& observables);
     PM_DEV void update_negative_weight_detection_events(size_t node_id);
-    PM_DEV void convert_implied_weights(double normalising_constant);
-
-    PM_DEV void undo_reweights();
-    PM_DEV void reweight(PM_VECTOR_OF(ImpliedWeight, pm::caps::NODES_PER_GRAPH)& implied_weights);
-    PM_DEV void reweight_for_edge(const int64_t& u, const int64_t& v);
-    PM_DEV void reweight_for_edges(const PM_VECTOR_OF(int64_t, pm::caps::NODES_PER_GRAPH)& edges);
 };
 
+#ifndef __TECOCC__
 void apply_reweights(
     PM_VECTOR_OF(pm::ImpliedWeight, pm::caps::NODES_PER_GRAPH)& implied_weights,
-    PM_DEV PM_VECTOR_OF(PreviousWeight, pm::caps::NODES_PER_GRAPH)& previous_weights);
+    PM_VECTOR_OF(PreviousWeight, pm::caps::NODES_PER_GRAPH)& previous_weights);
 
 inline void apply_reweights(
-    PM_DEV PM_VECTOR_OF(ImpliedWeight, pm::caps::NODES_PER_GRAPH)& implied_weights, PM_VECTOR_OF(PreviousWeight, pm::caps::NODES_PER_GRAPH)& previous_weights) {
+    PM_VECTOR_OF(ImpliedWeight, pm::caps::NODES_PER_GRAPH)& implied_weights, PM_VECTOR_OF(PreviousWeight, pm::caps::NODES_PER_GRAPH)& previous_weights) {
     for (auto& [edge0_ptr, edge1_ptr, new_weight] : implied_weights) {
-        // Only reweight if the new weight is lower than the current weight
         if (new_weight < *edge0_ptr) {
             previous_weights.emplace_back(edge0_ptr, *edge0_ptr);
             *edge0_ptr = new_weight;
             if (edge1_ptr != nullptr) {
-                // We already know new_weight < *edge1_ptr, since *edge0_ptr ==
-                // *edge1_ptr
                 previous_weights.emplace_back(edge1_ptr, *edge1_ptr);
                 *edge1_ptr = new_weight;
             }
@@ -111,9 +112,10 @@ inline void apply_reweights(
     }
 }
 
-PM_DEV inline void MatchingGraph::reweight(PM_VECTOR_OF(ImpliedWeight, pm::caps::NODES_PER_GRAPH)& implied_weights) {
+inline void MatchingGraph::reweight(PM_VECTOR_OF(ImpliedWeight, pm::caps::NODES_PER_GRAPH)& implied_weights) {
     apply_reweights(implied_weights, previous_weights);
 }
+#endif
 
 }  // namespace pm
 

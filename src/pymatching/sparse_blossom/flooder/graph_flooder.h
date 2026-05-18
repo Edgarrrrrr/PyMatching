@@ -17,7 +17,9 @@
 
 
 #include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+#ifndef __TECOCC__
 #include <queue>
+#endif
 
 #include "pymatching/sparse_blossom/arena.h"
 #include "pymatching/sparse_blossom/flooder/graph.h"
@@ -41,7 +43,7 @@ struct GraphFlooder {
     /// Events are ordered by time; by when they will occur in a timeline.
     radix_heap_queue<false> queue;
 
-    Arena<GraphFillRegion> region_arena;
+    PM_ARENA(GraphFillRegion, pm::caps::REGIONS_PER_MWPM) region_arena;
 
     PM_DEV PM_VECTOR_OF(CompressedEdge, pm::caps::MATCH_EDGES_PER_MWPM) match_edges;
 
@@ -68,7 +70,7 @@ struct GraphFlooder {
     PM_DEV void schedule_tentative_shrink_event(GraphFillRegion& region);
     PM_DEV void reschedule_events_at_detector_node(DetectorNode& detector_node);
     PM_DEV void do_region_created_at_empty_detector_node(GraphFillRegion& region, DetectorNode& detector_node);
-    void do_region_arriving_at_empty_detector_node(
+    PM_DEV void do_region_arriving_at_empty_detector_node(
         GraphFillRegion& region, DetectorNode& empty_node, const DetectorNode& from_node, size_t from_to_empty_index);
     PM_DEV MwpmEvent do_region_shrinking(GraphFillRegion& shrinking_region);
     PM_DEV pm::MwpmEvent do_neighbor_interaction(DetectorNode& src, size_t src_to_dst_index, DetectorNode& dst);
@@ -76,7 +78,7 @@ struct GraphFlooder {
     PM_DEV static MwpmEvent do_degenerate_implosion(const GraphFillRegion& region);
     PM_DEV static MwpmEvent do_blossom_shattering(GraphFillRegion& region);
     PM_DEV bool dequeue_decision(pm::FloodCheckEvent ev);
-    std::pair<size_t, pm::cumulative_time_int> find_next_event_at_node_returning_neighbor_index_and_time(
+    PM_DEV std::pair<size_t, pm::cumulative_time_int> find_next_event_at_node_returning_neighbor_index_and_time(
         const DetectorNode& detector_node) const;
     PM_DEV pm::MwpmEvent do_look_at_node_event(DetectorNode& node);
 

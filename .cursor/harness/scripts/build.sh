@@ -17,7 +17,7 @@ mkdir -p "${HARNESS_DIR}/logs"
 # Targets to build by default. Override via $1 (comma-separated list).
 # Note: pymatching_teco_kernel is the CMake custom target that produces the
 # standalone tecocc-built kernel binary (pymatching_teco_decode_kernel.out).
-DEFAULT_TARGETS="pymatching_tests,pymatching_teco_kernel,pymatching_teco_leaves,pymatching_teco_runtime"
+DEFAULT_TARGETS="pymatching_tests,pymatching_teco_kernel,pymatching_teco_leaves,pymatching_teco_flooder,pymatching_teco_runtime"
 TARGETS_CSV="${1:-${DEFAULT_TARGETS}}"
 IFS=',' read -r -a TARGETS <<< "${TARGETS_CSV}"
 

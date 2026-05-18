@@ -62,6 +62,7 @@ struct GraphFillRegion {
 
     PM_DEV GraphFillRegion();
     PM_DEV GraphFillRegion(GraphFillRegion&&);
+    PM_DEV GraphFillRegion& operator=(GraphFillRegion&&) = default;
     PM_DEV GraphFillRegion(const GraphFillRegion&) = delete;
     PM_DEV bool tree_equal(const pm::GraphFillRegion& other) const;
 

@@ -44,11 +44,11 @@ PM_DEV bool unstable_erase(PM_VECTOR_OF(T, pm::caps::ALT_TREE_CHILDREN)& vec, Un
 
 template <class T, class UnaryPredicate>
 PM_DEV inline bool unstable_erase(PM_VECTOR_OF(T, pm::caps::ALT_TREE_CHILDREN)& vec, UnaryPredicate pred) {
-    PM_DEV auto res = std::find_if(vec.begin(), vec.end(), pred);
+    auto res = pm::dev::find_if(vec.begin(), vec.end(), pred);
     if (res == vec.end())
         return false;
     if (vec.size() > 1) {
-        *res = std::move(vec.back());
+        *res = pm::dev::move(vec.back());
         vec.pop_back();
         return true;
     }
@@ -59,10 +59,12 @@ PM_DEV inline bool unstable_erase(PM_VECTOR_OF(T, pm::caps::ALT_TREE_CHILDREN)& 
 template <typename T>
 PM_DEV void move_append(PM_VECTOR_OF(T, pm::caps::ALT_TREE_CHILDREN)& src, PM_VECTOR_OF(T, pm::caps::ALT_TREE_CHILDREN)& dst) {
     if (dst.empty()) {
-        dst = std::move(src);
+        dst = pm::dev::move(src);
     } else {
         dst.reserve(dst.size() + src.size());
-        std::move(std::begin(src), std::end(src), std::back_inserter(dst));
+        for (auto& item : src) {
+            dst.push_back(pm::dev::move(item));
+        }
         src.clear();
     }
 }

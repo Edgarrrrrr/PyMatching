@@ -21,22 +21,22 @@
 
 using namespace pm;
 
-GraphFillRegion::GraphFillRegion()
+PM_DEV GraphFillRegion::GraphFillRegion()
     : blossom_parent(nullptr),
       blossom_parent_top(this),
       alt_tree_node(nullptr),
       radius((0 << 2) + 1),
       shrink_event_tracker() {
 }
-GraphFillRegion::GraphFillRegion(GraphFillRegion &&other)
+PM_DEV GraphFillRegion::GraphFillRegion(GraphFillRegion &&other)
     : blossom_parent(other.blossom_parent),
       blossom_parent_top(other.blossom_parent_top == &other ? this : other.blossom_parent_top),
-      alt_tree_node(std::move(other.alt_tree_node)),
-      radius(std::move(other.radius)),
-      shrink_event_tracker(std::move(other.shrink_event_tracker)),
-      match(std::move(other.match)),
-      blossom_children(std::move(other.blossom_children)),
-      shell_area(std::move(other.shell_area)) {
+      alt_tree_node(pm::dev::move(other.alt_tree_node)),
+      radius(pm::dev::move(other.radius)),
+      shrink_event_tracker(pm::dev::move(other.shrink_event_tracker)),
+      match(pm::dev::move(other.match)),
+      blossom_children(pm::dev::move(other.blossom_children)),
+      shell_area(pm::dev::move(other.shell_area)) {
 }
 
 PM_DEV bool GraphFillRegion::tree_equal(const GraphFillRegion &other) const {

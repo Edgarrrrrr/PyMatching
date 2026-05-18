@@ -56,7 +56,7 @@ struct Arena {
 
     __device__ Arena(Arena&& other) noexcept : allocated{other.allocated.value}, available{other.available.value} {
         for (::std::size_t i = 0; i < other.allocated.value; ++i) {
-            storage_[i] = other.storage_[i];
+            storage_[i] = pm::dev::move(other.storage_[i]);
         }
         for (::std::size_t i = 0; i < other.available.value; ++i) {
             free_list_[i] = other.free_list_[i];

@@ -235,11 +235,46 @@ if(PYMATCHING_ENABLE_TECO)
     add_custom_target(pymatching_teco_leaves ALL
         DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_leaves_device.out")
 
-    add_dependencies(pymatching_tests pymatching_teco_leaves)
+    # ---- Flooder-layer tecocc TU (Stage 4) ----
+    set(TECO_FLOODER_DEVICE_SCPP "${TECO_DIR}/kernels/teco_flooder_device.scpp")
+    set(TECO_FLOODER_UPSTREAM
+        ${TECO_LEAVES_UPSTREAM}
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder/match.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder/match.cc"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder/detector_node.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder/detector_node.cc"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder/graph_fill_region.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder/graph_fill_region.cc"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder/graph.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder/graph.cc"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder/graph_flooder.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder/graph_flooder.cc"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/matcher/alternating_tree.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/arena.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/driver/implied_weights.h")
+    add_custom_command(
+        OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_flooder_device.out"
+        COMMAND
+            "${TECOCC_EXECUTABLE}"
+            -std=c++17
+            "${TECO_FLOODER_DEVICE_SCPP}"
+            -I "${CMAKE_CURRENT_SOURCE_DIR}/src"
+            -o "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_flooder_device.out"
+        DEPENDS
+            "${TECO_FLOODER_DEVICE_SCPP}"
+            ${TECO_FLOODER_UPSTREAM}
+            ${TECO_DEVICE_HEADERS}
+        COMMENT "Compiling PyMatching Teco flooder-layer smoke binary"
+        VERBATIM)
+    add_custom_target(pymatching_teco_flooder ALL
+        DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_flooder_device.out")
+
+    add_dependencies(pymatching_tests pymatching_teco_leaves pymatching_teco_flooder)
 
     target_compile_definitions(pymatching_tests
         PRIVATE
-            "PYMATCHING_TECO_LEAVES_SMOKE=\"${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_leaves_device.out\"")
+            "PYMATCHING_TECO_LEAVES_SMOKE=\"${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_leaves_device.out\""
+            "PYMATCHING_TECO_FLOODER_SMOKE=\"${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_flooder_device.out\"")
 
     # ---- Attach the host adapter and runtime to every consumer target ----
     target_sources(pymatching         PRIVATE ${TECO_HOST_SOURCES})

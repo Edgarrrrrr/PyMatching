@@ -16,7 +16,9 @@
 
 #include "pymatching/sparse_blossom/flooder/detector_node.h"
 
+#ifndef __TECOCC__
 #include <optional>
+#endif
 
 #include "pymatching/sparse_blossom/flooder/graph_fill_region.h"
 
@@ -51,10 +53,10 @@ PM_DEV size_t DetectorNode::index_of_neighbor(DetectorNode *target) const {
             return k;
         }
     }
-    PM_DEV PM_THROW(std::invalid_argument("Failed to find neighbor."));
+    PM_THROW(std::invalid_argument("Failed to find neighbor."));
 }
 
-GraphFillRegion *DetectorNode::heir_region_on_shatter() const {
+PM_DEV GraphFillRegion *DetectorNode::heir_region_on_shatter() const {
     GraphFillRegion *r = region_that_arrived;
     while (true) {
         GraphFillRegion *p = r->blossom_parent;
@@ -64,6 +66,8 @@ GraphFillRegion *DetectorNode::heir_region_on_shatter() const {
         r = p;
     }
 }
+
+#ifndef __TECOCC__
 
 cumulative_time_int DetectorNode::compute_local_radius_at_time_bounded_by_region(
     cumulative_time_int time, const GraphFillRegion &bounding_region) const {
@@ -138,5 +142,7 @@ PM_OPTIONAL(float) DetectorNode::compute_stitch_radius_at_time_bounded_by_region
     float growth_past_collision_of_r1 = growth_past_collision / 2;
     return r1 - growth_past_collision_of_r1;
 }
+
+#endif  // __TECOCC__
 
 }  // namespace pm

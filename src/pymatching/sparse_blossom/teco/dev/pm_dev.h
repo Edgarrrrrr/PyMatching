@@ -77,6 +77,7 @@ using std::swap;
 #include "pymatching/sparse_blossom/teco/dev/pm_dev_unordered_map.h"
 #include "pymatching/sparse_blossom/teco/dev/pm_dev_vector.h"
 #include "pymatching/sparse_blossom/teco/dev/pm_dev_bit.h"
+#include "pymatching/sparse_blossom/teco/dev/pm_dev_arena.h"
 
 #define PM_VECTOR_OF(T, CAP)         ::pm::dev::Vector<T, CAP>
 #define PM_MAP_OF(K, V, CAP)         ::pm::dev::Map<K, V, CAP>

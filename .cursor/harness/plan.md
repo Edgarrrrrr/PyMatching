@@ -16,10 +16,10 @@ todos:
     status: completed
   - id: leaves
     content: "Stage 3: annotate and make tecocc-clean the leaf layers (ints.h, arena.h, tracker/cyclic.h, tracker/flood_check_event.{h,cc}, tracker/queued_event_tracker.h, tracker/radix_heap_queue.h, flooder_matcher_interop/varying.h, compressed_edge.{h,cc}, region_edge.{h,cc}, mwpm_event.{h,cc})."
-    status: in_progress
+    status: completed
   - id: flooder
     content: "Stage 4: annotate and convert flooder/detector_node.{h,cc}, flooder/graph.{h,cc}, flooder/graph_fill_region.{h,cc}, flooder/match.{h,cc}, flooder/graph_flooder.{h,cc}."
-    status: pending
+    status: completed
   - id: matcher
     content: "Stage 5: annotate and convert matcher/alternating_tree.{h,cc}, matcher/mwpm.{h,cc}, search/* (search_graph, search_detector_node, search_flooder)."
     status: pending

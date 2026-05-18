@@ -1,11 +1,11 @@
 {
-  "current_stage": "flooder",
-  "updated_at_utc": "2026-05-18T11:37:37Z",
+  "current_stage": "matcher",
+  "updated_at_utc": "2026-05-18T12:10:30Z",
   "stages": {
     "skeleton":     { "status": "completed", "notes": "stage 1 plumbing: empty __global__ kernel, host runtime, CMake glue" },
     "dev_compat":   { "status": "completed", "notes": "stage 2 pm::dev veneer (Vector/Map/Set/UnorderedMap/Optional/sort/find_if/bit_width); PmDevHostVeneer.* gtests pass" },
     "leaves":       { "status": "completed", "completed_at_utc": "2026-05-18T11:37:37Z", "commit_sha": "a8e7a82726d82019a06d8a28404f2c30e228b538", "notes": "stage 3: teco_leaves_device.scpp + pymatching_teco_leaves; leaf layer tecocc; TecoLeaves.SmokeBinaryRuns; pm::dev error state fix" },
-    "flooder":      { "status": "pending" },
+    "flooder":      { "status": "completed", "completed_at_utc": "2026-05-18T12:10:30Z", "notes": "stage 4: teco_flooder_device.scpp + pymatching_teco_flooder; flooder layer tecocc-clean; PM_DEV annotations on detector_node/graph/graph_fill_region/graph_flooder; host-only guards for add_edge/reweight/implied_weights; PM_ARENA for region_arena; alternating_tree.h template fixes; TecoFlooder.SmokeBinaryRuns" },
     "matcher":      { "status": "pending" },
     "driver":       { "status": "pending" },
     "kernel_glue":  { "status": "pending" },
