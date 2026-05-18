@@ -15,6 +15,8 @@
 #ifndef PYMATCHING2_REGION_EDGE_H
 #define PYMATCHING2_REGION_EDGE_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include <tuple>
 
 #include "pymatching/sparse_blossom/flooder_matcher_interop/compressed_edge.h"
@@ -26,8 +28,8 @@ struct GraphFillRegion;
 struct RegionEdge {
     GraphFillRegion* region;
     CompressedEdge edge;
-    bool operator==(const RegionEdge& rhs) const;
-    bool operator!=(const RegionEdge& rhs) const;
+    PM_DEV bool operator==(const RegionEdge& rhs) const;
+    PM_DEV bool operator!=(const RegionEdge& rhs) const;
 };
 
 }  // namespace pm

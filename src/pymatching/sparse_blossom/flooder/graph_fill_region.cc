@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+
 #include "pymatching/sparse_blossom/flooder/graph_fill_region.h"
 
 #include "pymatching/sparse_blossom/flooder/graph.h"
@@ -37,7 +39,7 @@ GraphFillRegion::GraphFillRegion(GraphFillRegion &&other)
       shell_area(std::move(other.shell_area)) {
 }
 
-bool GraphFillRegion::tree_equal(const GraphFillRegion &other) const {
+PM_DEV bool GraphFillRegion::tree_equal(const GraphFillRegion &other) const {
     if (alt_tree_node != other.alt_tree_node || radius != other.radius ||
         blossom_children.size() != other.blossom_children.size() || shell_area != other.shell_area) {
         return false;
@@ -53,26 +55,26 @@ bool GraphFillRegion::tree_equal(const GraphFillRegion &other) const {
     return true;
 }
 
-bool GraphFillRegion::operator==(const GraphFillRegion &rhs) const {
+PM_DEV bool GraphFillRegion::operator==(const GraphFillRegion &rhs) const {
     return tree_equal(rhs);
 }
 
-bool GraphFillRegion::operator!=(const GraphFillRegion &rhs) const {
+PM_DEV bool GraphFillRegion::operator!=(const GraphFillRegion &rhs) const {
     return !(rhs == *this);
 }
 
-void GraphFillRegion::add_match(GraphFillRegion *region, const CompressedEdge &edge) {
+PM_DEV void GraphFillRegion::add_match(GraphFillRegion *region, const CompressedEdge &edge) {
     match = Match{region, edge};
     region->match = Match{this, edge.reversed()};
 }
 
-void GraphFillRegion::cleanup_shell_area() {
+PM_DEV void GraphFillRegion::cleanup_shell_area() {
     for (auto &detector_node : shell_area) {
         detector_node->reset();
     }
 }
 
-void GraphFillRegion::clear_blossom_parent() {
+PM_DEV void GraphFillRegion::clear_blossom_parent() {
     blossom_parent = nullptr;
     do_op_for_each_descendant_and_self([&](GraphFillRegion *descendant) {
         descendant->blossom_parent_top = this;
@@ -83,7 +85,7 @@ void GraphFillRegion::clear_blossom_parent() {
     });
 }
 
-void GraphFillRegion::clear_blossom_parent_ignoring_wrapped_radius() {
+PM_DEV void GraphFillRegion::clear_blossom_parent_ignoring_wrapped_radius() {
     blossom_parent = nullptr;
     do_op_for_each_descendant_and_self([&](GraphFillRegion *descendant) {
         descendant->blossom_parent_top = this;
@@ -93,7 +95,7 @@ void GraphFillRegion::clear_blossom_parent_ignoring_wrapped_radius() {
     });
 }
 
-void GraphFillRegion::wrap_into_blossom(GraphFillRegion *new_blossom_parent_and_top) {
+PM_DEV void GraphFillRegion::wrap_into_blossom(GraphFillRegion *new_blossom_parent_and_top) {
     blossom_parent = new_blossom_parent_and_top;
     do_op_for_each_descendant_and_self([&](GraphFillRegion *descendant) {
         descendant->blossom_parent_top = new_blossom_parent_and_top;
@@ -104,7 +106,7 @@ void GraphFillRegion::wrap_into_blossom(GraphFillRegion *new_blossom_parent_and_
     });
 }
 
-bool GraphFillRegion::operator<=(const GraphFillRegion &rhs) const {
+PM_DEV bool GraphFillRegion::operator<=(const GraphFillRegion &rhs) const {
     const GraphFillRegion *r = this;
     while (r != nullptr && r != &rhs) {
         r = r->blossom_parent;
@@ -112,14 +114,14 @@ bool GraphFillRegion::operator<=(const GraphFillRegion &rhs) const {
     return r == &rhs;
 }
 
-bool GraphFillRegion::operator<(const GraphFillRegion &rhs) const {
+PM_DEV bool GraphFillRegion::operator<(const GraphFillRegion &rhs) const {
     return this != &rhs && (*this <= rhs);
 }
 
-bool GraphFillRegion::operator>(const GraphFillRegion &rhs) const {
+PM_DEV bool GraphFillRegion::operator>(const GraphFillRegion &rhs) const {
     return rhs < *this;
 }
 
-bool GraphFillRegion::operator>=(const GraphFillRegion &rhs) const {
+PM_DEV bool GraphFillRegion::operator>=(const GraphFillRegion &rhs) const {
     return rhs <= *this;
 }

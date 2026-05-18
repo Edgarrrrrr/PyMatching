@@ -15,6 +15,8 @@
 #ifndef PYMATCHING2_COMPRESSED_EDGE_H
 #define PYMATCHING2_COMPRESSED_EDGE_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include "pymatching/sparse_blossom/ints.h"
 
 namespace pm {
@@ -41,31 +43,35 @@ struct CompressedEdge {
     /// was crossed an odd number of times.
     obs_int obs_mask;
 
-    CompressedEdge reversed() const;
+    PM_DEV CompressedEdge reversed() const;
 
-    bool operator==(const CompressedEdge& rhs) const;
-    bool operator!=(const CompressedEdge& rhs) const;
+    PM_DEV bool operator==(const CompressedEdge& rhs) const;
+    PM_DEV bool operator!=(const CompressedEdge& rhs) const;
 
-    CompressedEdge merged_with(const CompressedEdge& other) const;
+    PM_DEV CompressedEdge merged_with(const CompressedEdge& other) const;
 
-    std::string str() const;
+#ifndef __TECOCC__
+    PM_DEV std::string str() const;
+#endif
 
-    inline void clear() {
+    PM_DEV inline void clear() {
         loc_from = nullptr;
         loc_to = nullptr;
         obs_mask = 0;
     }
 };
 
-inline CompressedEdge CompressedEdge::reversed() const {
+PM_DEV inline CompressedEdge CompressedEdge::reversed() const {
     return {loc_to, loc_from, obs_mask};
 }
 
-inline CompressedEdge CompressedEdge::merged_with(const CompressedEdge& other) const {
+PM_DEV inline CompressedEdge CompressedEdge::merged_with(const CompressedEdge& other) const {
     return {loc_from, other.loc_to, obs_mask ^ other.obs_mask};
 }
 
-std::ostream& operator<<(std::ostream& out, const pm::CompressedEdge& edge);
+#ifndef __TECOCC__
+PM_DEV std::ostream& operator<<(std::ostream& out, const pm::CompressedEdge& edge);
+#endif
 
 }  // namespace pm
 

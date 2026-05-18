@@ -15,11 +15,15 @@
 #ifndef PYMATCHING2_VARYING_H
 #define PYMATCHING2_VARYING_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include <cstdint>
 #include <limits>
-#include <sstream>
 #include <stdexcept>
+#ifndef __TECOCC__
+#include <sstream>
 #include <string>
+#endif
 
 #include "pymatching/sparse_blossom/ints.h"
 
@@ -33,39 +37,43 @@ struct Varying {
     /// the remaining bits storing the Y intercept of the line.
     T data{};
 
-    Varying();
-    explicit Varying(T data);
+    PM_DEV Varying();
+    PM_DEV explicit Varying(T data);
 
-    T get_distance_at_time(T time) const;
-    T get_shrinking_distance_at_time(T time) const;
-    T get_growing_distance_at_time(T time) const;
-    T time_of_x_intercept() const;
-    T time_of_x_intercept_when_added_to(Varying<T> other) const;
-    T time_of_x_intercept_when_added_to_giving_unit_slope(Varying<T> other) const;
-    T time_of_x_intercept_for_growing() const;
-    T time_of_x_intercept_for_shrinking() const;
-    bool is_growing() const;
-    bool is_shrinking() const;
-    bool is_frozen() const;
-    bool colliding_with(Varying<T> other) const;
-    Varying<T> then_growing_at_time(T time_of_change) const;
-    Varying<T> then_shrinking_at_time(T time_of_change) const;
-    Varying<T> then_frozen_at_time(T time_of_change) const;
-    T y_intercept() const;
-    std::string str() const;
-    static Varying<T> growing_varying_with_zero_distance_at_time(T time);
-    static Varying<T> from_base_and_growth(T base, int8_t growth);
-    static Varying<T> frozen(T base);
-    static Varying<T> growing_value_at_time(T y, T t);
-    static Varying<T> shrinking_value_at_time(T y, T t);
+    PM_DEV T get_distance_at_time(T time) const;
+    PM_DEV T get_shrinking_distance_at_time(T time) const;
+    PM_DEV T get_growing_distance_at_time(T time) const;
+    PM_DEV T time_of_x_intercept() const;
+    PM_DEV T time_of_x_intercept_when_added_to(Varying<T> other) const;
+    PM_DEV T time_of_x_intercept_when_added_to_giving_unit_slope(Varying<T> other) const;
+    PM_DEV T time_of_x_intercept_for_growing() const;
+    PM_DEV T time_of_x_intercept_for_shrinking() const;
+    PM_DEV bool is_growing() const;
+    PM_DEV bool is_shrinking() const;
+    PM_DEV bool is_frozen() const;
+    PM_DEV bool colliding_with(Varying<T> other) const;
+    PM_DEV Varying<T> then_growing_at_time(T time_of_change) const;
+    PM_DEV Varying<T> then_shrinking_at_time(T time_of_change) const;
+    PM_DEV Varying<T> then_frozen_at_time(T time_of_change) const;
+    PM_DEV T y_intercept() const;
+#ifndef __TECOCC__
+    PM_DEV std::string str() const;
+#endif
+    PM_DEV static Varying<T> growing_varying_with_zero_distance_at_time(T time);
+    PM_DEV static Varying<T> from_base_and_growth(T base, int8_t growth);
+    PM_DEV static Varying<T> frozen(T base);
+    PM_DEV static Varying<T> growing_value_at_time(T y, T t);
+    PM_DEV static Varying<T> shrinking_value_at_time(T y, T t);
+#ifndef __TECOCC__
     template <typename U>
-    friend std::ostream &operator<<(std::ostream &os, Varying<U> varying);
-    bool operator==(Varying<T> rhs) const;
-    bool operator!=(Varying<T> rhs) const;
-    Varying<T> operator+(T offset) const;
-    Varying<T> operator-(T offset) const;
-    Varying<T> &operator+=(T offset);
-    Varying<T> &operator-=(T offset);
+    PM_DEV friend std::ostream &operator<<(std::ostream &os, Varying<U> varying);
+#endif
+    PM_DEV bool operator==(Varying<T> rhs) const;
+    PM_DEV bool operator!=(Varying<T> rhs) const;
+    PM_DEV Varying<T> operator+(T offset) const;
+    PM_DEV Varying<T> operator-(T offset) const;
+    PM_DEV Varying<T> &operator+=(T offset);
+    PM_DEV Varying<T> &operator-=(T offset);
 };
 
 using Varying32 = Varying<int32_t>;

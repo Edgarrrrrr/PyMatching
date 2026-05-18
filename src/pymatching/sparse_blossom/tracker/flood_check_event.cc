@@ -12,11 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+
 #include "pymatching/sparse_blossom/tracker/flood_check_event.h"
 
 using namespace pm;
 
-bool FloodCheckEvent::operator==(const FloodCheckEvent &rhs) const {
+PM_DEV bool FloodCheckEvent::operator==(const FloodCheckEvent &rhs) const {
     if (time != rhs.time || tentative_event_type != rhs.tentative_event_type)
         return false;
     switch (tentative_event_type) {
@@ -29,11 +31,12 @@ bool FloodCheckEvent::operator==(const FloodCheckEvent &rhs) const {
         case NO_FLOOD_CHECK_EVENT:
             return true;
         default:
-            throw std::invalid_argument("Unrecognized event type");
+            PM_THROW(std::invalid_argument("Unrecognized event type"));
     }
 }
 
-std::ostream &pm::operator<<(std::ostream &out, const FloodCheckEvent &ev) {
+#ifndef __TECOCC__
+PM_DEV std::ostream &pm::operator<<(std::ostream &out, const FloodCheckEvent &ev) {
     out << "TentativeEvent{.time=";
     out << ev.time;
     out << ", .type=";
@@ -51,18 +54,21 @@ std::ostream &pm::operator<<(std::ostream &out, const FloodCheckEvent &ev) {
             out << "NO_TENTATIVE_EVENT";
             break;
         default:
-            throw std::invalid_argument("Unrecognized event type");
+            PM_THROW(std::invalid_argument("Unrecognized event type"));
     }
     out << "}";
     return out;
 }
+#endif
 
-std::string FloodCheckEvent::str() const {
-    std::stringstream out;
+#ifndef __TECOCC__
+PM_DEV std::string FloodCheckEvent::str() const {
+    PM_STRINGSTREAM out;
     out << *this;
     return out.str();
 }
+#endif
 
-bool FloodCheckEvent::operator!=(const FloodCheckEvent &rhs) const {
+PM_DEV bool FloodCheckEvent::operator!=(const FloodCheckEvent &rhs) const {
     return !(rhs == *this);
 }

@@ -41,7 +41,7 @@ JOBS="${JOBS:-$(nproc)}"
     fi
 
     echo ">>> gtest (CPU-only)"
-    ASAN_OPTIONS="${ASAN_OPTIONS}" "${PYMATCHING_BUILD_CPU}/pymatching_tests" \
+    env -u LD_PRELOAD ASAN_OPTIONS="${ASAN_OPTIONS}" "${PYMATCHING_BUILD_CPU}/pymatching_tests" \
         --gtest_color=no --gtest_brief=1 2>&1
     RC=$?
     if [[ $RC -eq 0 ]]; then

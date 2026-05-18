@@ -15,6 +15,8 @@
 #ifndef PYMATCHING_FILL_MATCH_MATCH_H
 #define PYMATCHING_FILL_MATCH_MATCH_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include <vector>
 
 #include "pymatching/sparse_blossom/flooder_matcher_interop/compressed_edge.h"
@@ -34,10 +36,10 @@ struct Match {
     /// A summary of the low-level path from this region to that region, including the
     /// start/end detection events and the observables that were crossed.
     pm::CompressedEdge edge;
-    bool operator==(const Match& rhs) const;
-    bool operator!=(const Match& rhs) const;
+    PM_DEV bool operator==(const Match& rhs) const;
+    PM_DEV bool operator!=(const Match& rhs) const;
 
-    inline void clear() {
+    PM_DEV inline void clear() {
         region = nullptr;
         edge.clear();
     }

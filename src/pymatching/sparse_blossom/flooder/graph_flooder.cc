@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+
 #include "pymatching/sparse_blossom/flooder/graph_flooder.h"
 
 #include "pymatching/sparse_blossom/flooder/graph.h"
@@ -36,7 +38,7 @@ GraphFlooder::GraphFlooder(GraphFlooder &&flooder) noexcept
       negative_weight_sum(flooder.negative_weight_sum) {
 }
 
-void GraphFlooder::do_region_created_at_empty_detector_node(GraphFillRegion &region, DetectorNode &detector_node) {
+PM_DEV void GraphFlooder::do_region_created_at_empty_detector_node(GraphFillRegion &region, DetectorNode &detector_node) {
     detector_node.reached_from_source = &detector_node;
     detector_node.radius_of_arrival = 0;
     detector_node.region_that_arrived = &region;
@@ -61,7 +63,7 @@ std::pair<size_t, cumulative_time_int> find_next_event_at_node_not_occupied_by_g
 
         auto neighbor = detector_node.neighbors[i];
 
-        auto rad2 = neighbor->local_radius();
+        PM_DEV auto rad2 = neighbor->local_radius();
 
         if (rad2.is_growing()) {
             auto collision_time = weight - rad1.y_intercept() - rad2.y_intercept();
@@ -82,7 +84,7 @@ std::pair<size_t, cumulative_time_int> find_next_event_at_node_occupied_by_growi
     if (!detector_node.neighbors.empty() && detector_node.neighbors[0] == nullptr) {
         // Growing towards boundary
         auto weight = detector_node.neighbor_weights[0];
-        auto collision_time = weight - rad1.y_intercept();
+        PM_DEV auto collision_time = weight - rad1.y_intercept();
         if (collision_time < best_time) {
             best_time = collision_time;
             best_neighbor = 0;
@@ -98,12 +100,12 @@ std::pair<size_t, cumulative_time_int> find_next_event_at_node_occupied_by_growi
         if (detector_node.has_same_owner_as(*neighbor)) {
             continue;
         }
-        auto rad2 = neighbor->local_radius();
+        PM_DEV auto rad2 = neighbor->local_radius();
         if (rad2.is_shrinking()) {
             continue;
         }
 
-        auto collision_time = weight - rad1.y_intercept() - rad2.y_intercept();
+        PM_DEV auto collision_time = weight - rad1.y_intercept() - rad2.y_intercept();
         if (rad2.is_growing()) {
             collision_time >>= 1;
         }
@@ -117,7 +119,7 @@ std::pair<size_t, cumulative_time_int> find_next_event_at_node_occupied_by_growi
 
 std::pair<size_t, cumulative_time_int> GraphFlooder::find_next_event_at_node_returning_neighbor_index_and_time(
     const DetectorNode &detector_node) const {
-    auto rad1 = detector_node.local_radius();
+    PM_DEV auto rad1 = detector_node.local_radius();
 
     if (rad1.is_growing()) {
         return find_next_event_at_node_occupied_by_growing_top_region(detector_node, rad1);
@@ -126,8 +128,8 @@ std::pair<size_t, cumulative_time_int> GraphFlooder::find_next_event_at_node_ret
     }
 }
 
-void GraphFlooder::reschedule_events_at_detector_node(DetectorNode &detector_node) {
-    auto x = find_next_event_at_node_returning_neighbor_index_and_time(detector_node);
+PM_DEV void GraphFlooder::reschedule_events_at_detector_node(DetectorNode &detector_node) {
+    PM_DEV auto x = find_next_event_at_node_returning_neighbor_index_and_time(detector_node);
     if (x.first == SIZE_MAX) {
         detector_node.node_event_tracker.set_no_desired_event();
     } else {
@@ -140,7 +142,7 @@ void GraphFlooder::reschedule_events_at_detector_node(DetectorNode &detector_nod
     }
 }
 
-void GraphFlooder::schedule_tentative_shrink_event(GraphFillRegion &region) {
+PM_DEV void GraphFlooder::schedule_tentative_shrink_event(GraphFillRegion &region) {
     cumulative_time_int t;
     if (region.shell_area.empty()) {
         t = region.radius.time_of_x_intercept_for_shrinking();
@@ -168,13 +170,13 @@ void GraphFlooder::do_region_arriving_at_empty_detector_node(
     reschedule_events_at_detector_node(empty_node);
 }
 
-MwpmEvent GraphFlooder::do_region_shrinking(GraphFillRegion &region) {
+PM_DEV MwpmEvent GraphFlooder::do_region_shrinking(GraphFillRegion &region) {
     if (region.shell_area.empty()) {
         return do_blossom_shattering(region);
     } else if (region.shell_area.size() == 1 && region.blossom_children.empty()) {
         return do_degenerate_implosion(region);
     } else {
-        auto leaving_node = region.shell_area.back();
+        PM_DEV auto leaving_node = region.shell_area.back();
         region.shell_area.pop_back();
         leaving_node->region_that_arrived = nullptr;
         leaving_node->region_that_arrived_top = nullptr;
@@ -188,7 +190,7 @@ MwpmEvent GraphFlooder::do_region_shrinking(GraphFillRegion &region) {
     }
 }
 
-MwpmEvent GraphFlooder::do_neighbor_interaction(DetectorNode &src, size_t src_to_dst_index, DetectorNode &dst) {
+PM_DEV MwpmEvent GraphFlooder::do_neighbor_interaction(DetectorNode &src, size_t src_to_dst_index, DetectorNode &dst) {
     // First check if one region is moving into an empty location
     if (src.region_that_arrived && !dst.region_that_arrived) {
         do_region_arriving_at_empty_detector_node(*src.region_that_arrived_top, dst, src, src_to_dst_index);
@@ -210,14 +212,14 @@ MwpmEvent GraphFlooder::do_neighbor_interaction(DetectorNode &src, size_t src_to
     }
 }
 
-MwpmEvent GraphFlooder::do_region_hit_boundary_interaction(DetectorNode &node) {
+PM_DEV MwpmEvent GraphFlooder::do_region_hit_boundary_interaction(DetectorNode &node) {
     return RegionHitBoundaryEventData{
         node.region_that_arrived_top,
         CompressedEdge{
             node.reached_from_source, nullptr, node.observables_crossed_from_source ^ node.neighbor_observables[0]}};
 }
 
-MwpmEvent GraphFlooder::do_degenerate_implosion(const GraphFillRegion &region) {
+PM_DEV MwpmEvent GraphFlooder::do_degenerate_implosion(const GraphFillRegion &region) {
     return RegionHitRegionEventData{
         region.alt_tree_node->parent.alt_tree_node->outer_region,
         region.alt_tree_node->outer_region,
@@ -227,15 +229,15 @@ MwpmEvent GraphFlooder::do_degenerate_implosion(const GraphFillRegion &region) {
             region.alt_tree_node->inner_to_outer_edge.obs_mask ^ region.alt_tree_node->parent.edge.obs_mask}};
 }
 
-MwpmEvent GraphFlooder::do_blossom_shattering(GraphFillRegion &region) {
+PM_DEV MwpmEvent GraphFlooder::do_blossom_shattering(GraphFillRegion &region) {
     return BlossomShatterEventData{
         &region,
         region.alt_tree_node->parent.edge.loc_from->heir_region_on_shatter(),
         region.alt_tree_node->inner_to_outer_edge.loc_from->heir_region_on_shatter()};
 }
 
-GraphFillRegion *GraphFlooder::create_blossom(std::vector<RegionEdge> &contained_regions) {
-    auto blossom_region = region_arena.alloc_default_constructed();
+GraphFillRegion *GraphFlooder::create_blossom(PM_VECTOR_OF(RegionEdge, pm::caps::MATCH_EDGES_PER_MWPM) &contained_regions) {
+    PM_DEV auto blossom_region = region_arena.alloc_default_constructed();
     blossom_region->radius = VaryingCT::growing_varying_with_zero_distance_at_time(queue.cur_time);
     blossom_region->blossom_children = std::move(contained_regions);
     for (auto &region_edge : blossom_region->blossom_children) {
@@ -251,7 +253,7 @@ GraphFillRegion *GraphFlooder::create_blossom(std::vector<RegionEdge> &contained
     return blossom_region;
 }
 
-bool GraphFlooder::dequeue_decision(FloodCheckEvent ev) {
+PM_DEV bool GraphFlooder::dequeue_decision(FloodCheckEvent ev) {
     switch (ev.tentative_event_type) {
         case FloodCheckEventType::LOOK_AT_NODE: {
             auto &node = *ev.data_look_at_node;
@@ -264,11 +266,11 @@ bool GraphFlooder::dequeue_decision(FloodCheckEvent ev) {
         case FloodCheckEventType::NO_FLOOD_CHECK_EVENT:
             return true;
         default:
-            throw std::invalid_argument("Unrecognized event type.");
+            PM_DEV PM_THROW(std::invalid_argument("Unrecognized event type."));
     }
 }
 
-FloodCheckEvent GraphFlooder::dequeue_valid() {
+PM_DEV FloodCheckEvent GraphFlooder::dequeue_valid() {
     while (true) {
         FloodCheckEvent ev = queue.dequeue();
         if (dequeue_decision(ev)) {
@@ -277,7 +279,7 @@ FloodCheckEvent GraphFlooder::dequeue_valid() {
     }
 }
 
-void GraphFlooder::set_region_growing(GraphFillRegion &region) {
+PM_DEV void GraphFlooder::set_region_growing(GraphFillRegion &region) {
     region.radius = region.radius.then_growing_at_time(queue.cur_time);
 
     // No shrinking event can occur while growing.
@@ -290,8 +292,8 @@ void GraphFlooder::set_region_growing(GraphFillRegion &region) {
     });
 }
 
-void GraphFlooder::set_region_frozen(GraphFillRegion &region) {
-    bool was_shrinking = region.radius.is_shrinking();
+PM_DEV void GraphFlooder::set_region_frozen(GraphFillRegion &region) {
+    PM_DEV bool was_shrinking = region.radius.is_shrinking();
     region.radius = region.radius.then_frozen_at_time(queue.cur_time);
 
     // No shrinking event can occur while frozen.
@@ -307,7 +309,7 @@ void GraphFlooder::set_region_frozen(GraphFillRegion &region) {
     }
 }
 
-void GraphFlooder::set_region_shrinking(GraphFillRegion &region) {
+PM_DEV void GraphFlooder::set_region_shrinking(GraphFillRegion &region) {
     region.radius = region.radius.then_shrinking_at_time(queue.cur_time);
 
     // Shrinking events can now occur.
@@ -319,8 +321,8 @@ void GraphFlooder::set_region_shrinking(GraphFillRegion &region) {
     });
 }
 
-MwpmEvent GraphFlooder::do_look_at_node_event(DetectorNode &node) {
-    auto next = find_next_event_at_node_returning_neighbor_index_and_time(node);
+PM_DEV MwpmEvent GraphFlooder::do_look_at_node_event(DetectorNode &node) {
+    PM_DEV auto next = find_next_event_at_node_returning_neighbor_index_and_time(node);
     if (next.second == queue.cur_time) {
         // Need to revisit this node immediately after the mwpm event is handled. There may be an event to handle
         // along another edge, or even along the same edge at a later time (e.g. if this event isn't the *first* event
@@ -350,7 +352,7 @@ MwpmEvent GraphFlooder::do_look_at_node_event(DetectorNode &node) {
     return MwpmEvent::no_event();
 }
 
-MwpmEvent GraphFlooder::process_tentative_event_returning_mwpm_event(FloodCheckEvent tentative_event) {
+PM_DEV MwpmEvent GraphFlooder::process_tentative_event_returning_mwpm_event(FloodCheckEvent tentative_event) {
     switch (tentative_event.tentative_event_type) {
         case LOOK_AT_NODE: {
             return do_look_at_node_event(*tentative_event.data_look_at_node);
@@ -359,11 +361,11 @@ MwpmEvent GraphFlooder::process_tentative_event_returning_mwpm_event(FloodCheckE
             return do_region_shrinking(*tentative_event.data_look_at_shrinking_region);
         }
         default:
-            throw std::invalid_argument("Unknown tentative event type.");
+            PM_DEV PM_THROW(std::invalid_argument("Unknown tentative event type."));
     }
 }
 
-MwpmEvent GraphFlooder::run_until_next_mwpm_notification() {
+PM_DEV MwpmEvent GraphFlooder::run_until_next_mwpm_notification() {
     while (true) {
         FloodCheckEvent tentative_event = dequeue_valid();
         if (tentative_event.tentative_event_type == NO_FLOOD_CHECK_EVENT) {
@@ -376,7 +378,7 @@ MwpmEvent GraphFlooder::run_until_next_mwpm_notification() {
     }
 }
 
-void GraphFlooder::sync_negative_weight_observables_and_detection_events() {
+PM_DEV void GraphFlooder::sync_negative_weight_observables_and_detection_events() {
     /// Move set of negative weight detection events into a sorted vector, for faster processing during decoding
     negative_weight_detection_events.clear();
     negative_weight_detection_events.reserve(graph.negative_weight_detection_events_set.size());
@@ -396,5 +398,5 @@ void GraphFlooder::sync_negative_weight_observables_and_detection_events() {
     negative_weight_sum = graph.negative_weight_sum;
 }
 
-GraphFlooder::GraphFlooder() : negative_weight_obs_mask(0), negative_weight_sum(0) {
+PM_DEV GraphFlooder::GraphFlooder() : negative_weight_obs_mask(0), negative_weight_sum(0) {
 }

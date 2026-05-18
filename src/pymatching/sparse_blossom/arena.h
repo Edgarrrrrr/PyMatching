@@ -15,9 +15,13 @@
 #ifndef PYMATCHING_FILL_MATCH_ARENA_H
 #define PYMATCHING_FILL_MATCH_ARENA_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+#ifndef __TECOCC__
 #include <algorithm>
 #include <iostream>
 #include <vector>
+#endif
 
 namespace pm {
 
@@ -26,14 +30,20 @@ namespace pm {
 /// Memory allocated by the arena is free'd when the arena is destructed.
 template <typename T>
 struct Arena {
-    std::vector<T *> allocated;
-    std::vector<T *> available;
+    PM_VECTOR_OF(T *, pm::caps::DEFAULT_VEC) allocated;
+    PM_VECTOR_OF(T *, pm::caps::DEFAULT_VEC) available;
 
-    Arena() : allocated(), available() {
+    PM_DEV Arena() : allocated(), available() {
     }
-    Arena(const Arena &) = delete;
-    Arena(Arena &&other) : allocated(std::move(other.allocated)), available(std::move(other.available)) {
+    PM_DEV Arena(const Arena &) = delete;
+#ifdef __TECOCC__
+    PM_DEV Arena(Arena &&other)
+        : allocated(pm::dev::move(other.allocated)), available(pm::dev::move(other.available)) {
     }
+#else
+    PM_DEV Arena(Arena &&other) : allocated(std::move(other.allocated)), available(std::move(other.available)) {
+    }
+#endif
 
     T *alloc_unconstructed() {
         if (available.empty()) {
@@ -52,18 +62,27 @@ struct Arena {
         return result;
     }
 
-    void del(T *p) {
+    PM_DEV void del(T *p) {
         available.push_back(p);
         p->~T();
     }
 
-    ~Arena() {
-        std::vector<T *> to_free = std::move(allocated);
-        std::vector<T *> not_in_use = std::move(available);
+    PM_DEV ~Arena() {
+#ifdef __TECOCC__
+        PM_VECTOR_OF(T *, pm::caps::DEFAULT_VEC) to_free = pm::dev::move(allocated);
+        PM_VECTOR_OF(T *, pm::caps::DEFAULT_VEC) not_in_use = pm::dev::move(available);
+
+        // Destruct the objects that were still in use.
+        pm::dev::sort(to_free.begin(), to_free.end());
+        pm::dev::sort(not_in_use.begin(), not_in_use.end());
+#else
+        PM_VECTOR_OF(T *, pm::caps::DEFAULT_VEC) to_free = std::move(allocated);
+        PM_VECTOR_OF(T *, pm::caps::DEFAULT_VEC) not_in_use = std::move(available);
 
         // Destruct the objects that were still in use.
         std::sort(to_free.begin(), to_free.end());
         std::sort(not_in_use.begin(), not_in_use.end());
+#endif
         size_t kf = 0;
         size_t kn = 0;
         while (kf < to_free.size()) {

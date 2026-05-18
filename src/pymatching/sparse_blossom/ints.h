@@ -15,6 +15,8 @@
 #ifndef PYMATCHING_INTS_H
 #define PYMATCHING_INTS_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include <cstddef>
 #include <cstdint>
 

@@ -12,19 +12,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+
 #include "search_flooder.h"
 
 #include <limits>
 
-pm::SearchFlooder::SearchFlooder() : target_type(NO_TARGET) {
+PM_DEV pm::SearchFlooder::SearchFlooder() : target_type(NO_TARGET) {
 }
 
-pm::SearchFlooder::SearchFlooder(pm::SearchGraph graph) : graph(std::move(graph)), target_type(NO_TARGET) {
+PM_DEV pm::SearchFlooder::SearchFlooder(pm::SearchGraph graph) : graph(std::move(graph)), target_type(NO_TARGET) {
 }
 
 std::pair<size_t, pm::cumulative_time_int> pm::SearchFlooder::find_next_event_at_node_returning_neighbor_index_and_time(
     const pm::SearchDetectorNode &detector_node) const {
-    pm::cumulative_time_int best_time = std::numeric_limits<cumulative_time_int>::max();
+    PM_DEV pm::cumulative_time_int best_time = std::numeric_limits<cumulative_time_int>::max();
     size_t best_neighbor = SIZE_MAX;
 
     size_t start = 0;
@@ -67,8 +69,8 @@ std::pair<size_t, pm::cumulative_time_int> pm::SearchFlooder::find_next_event_at
     return {best_neighbor, best_time};
 }
 
-void pm::SearchFlooder::reschedule_events_at_search_detector_node(pm::SearchDetectorNode &detector_node) {
-    auto x = find_next_event_at_node_returning_neighbor_index_and_time(detector_node);
+PM_DEV void pm::SearchFlooder::reschedule_events_at_search_detector_node(pm::SearchDetectorNode &detector_node) {
+    PM_DEV auto x = find_next_event_at_node_returning_neighbor_index_and_time(detector_node);
     if (x.first == SIZE_MAX) {
         detector_node.node_event_tracker.set_no_desired_event();
     } else {
@@ -76,7 +78,7 @@ void pm::SearchFlooder::reschedule_events_at_search_detector_node(pm::SearchDete
     }
 }
 
-void pm::SearchFlooder::do_search_starting_at_empty_search_detector_node(pm::SearchDetectorNode *src) {
+PM_DEV void pm::SearchFlooder::do_search_starting_at_empty_search_detector_node(pm::SearchDetectorNode *src) {
     src->reached_from_source = src;
     src->index_of_predecessor = SIZE_MAX;
     src->distance_from_source = 0;
@@ -95,8 +97,8 @@ void pm::SearchFlooder::do_search_exploring_empty_detector_node(
     reschedule_events_at_search_detector_node(empty_node);
 }
 
-pm::SearchGraphEdge pm::SearchFlooder::do_look_at_node_event(pm::SearchDetectorNode &node) {
-    auto next = find_next_event_at_node_returning_neighbor_index_and_time(node);
+PM_DEV pm::SearchGraphEdge pm::SearchFlooder::do_look_at_node_event(pm::SearchDetectorNode &node) {
+    PM_DEV auto next = find_next_event_at_node_returning_neighbor_index_and_time(node);
     if (next.second == queue.cur_time) {
         auto dst = node.neighbors[next.first];
         if (!dst) {
@@ -128,7 +130,7 @@ pm::SearchGraphEdge pm::SearchFlooder::do_look_at_node_event(pm::SearchDetectorN
     return {nullptr, SIZE_MAX};
 }
 
-pm::SearchGraphEdge pm::SearchFlooder::run_until_collision(pm::SearchDetectorNode *src, pm::SearchDetectorNode *dst) {
+PM_DEV pm::SearchGraphEdge pm::SearchFlooder::run_until_collision(pm::SearchDetectorNode *src, pm::SearchDetectorNode *dst) {
     if (!dst) {
         target_type = BOUNDARY;
     } else {
@@ -149,13 +151,13 @@ pm::SearchGraphEdge pm::SearchFlooder::run_until_collision(pm::SearchDetectorNod
     return {nullptr, SIZE_MAX};
 }
 
-void pm::SearchFlooder::reset_graph() {
+PM_DEV void pm::SearchFlooder::reset_graph() {
     for (auto &detector_node : reached_nodes)
         detector_node->reset();
     reached_nodes.clear();
 }
 
-void pm::SearchFlooder::reset() {
+PM_DEV void pm::SearchFlooder::reset() {
     reset_graph();
     queue.reset();
 }

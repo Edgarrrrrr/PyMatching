@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.4...3.18)
 project(PyMatching2)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+option(PYMATCHING_ENABLE_TECO "Build optional Teco SDAA offload helpers" OFF)
+if(PYMATCHING_ENABLE_TECO)
+    find_program(TECOCC_EXECUTABLE tecocc)
+    if(NOT TECOCC_EXECUTABLE)
+        message(FATAL_ERROR "PYMATCHING_ENABLE_TECO=ON requires tecocc in PATH")
+    endif()
+endif()
 
 include_directories(src)
 set(CMAKE_CXX_STANDARD 20 CACHE STRING "C++ version selection")
@@ -136,14 +143,133 @@ target_link_libraries(libpymatching libstim)
 install(TARGETS libpymatching LIBRARY DESTINATION)
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/" DESTINATION "include" FILES_MATCHING PATTERN "*.h" PATTERN "*.inl")
 
+if(PYMATCHING_ENABLE_TECO)
+    set(TECO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/teco")
+
+    file(GLOB_RECURSE TECO_DEVICE_HEADERS CONFIGURE_DEPENDS
+        "${TECO_DIR}/*.h")
+
+    # ---- Host-side adapter compiled by the normal C++ toolchain ----
+    set(TECO_HOST_SOURCES
+        "${TECO_DIR}/teco_decoder.cc")
+    set(TECO_HOST_TEST_SOURCES
+        "${TECO_DIR}/dev/pm_dev.test.cc"
+        "${TECO_DIR}/teco_decoder.test.cc")
+
+    # ---- TECO runtime object: compiled by tecocc, links against libsdaart ----
+    add_custom_command(
+        OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/teco_host_runtime.o"
+        COMMAND
+            "${TECOCC_EXECUTABLE}"
+            -DPYMATCHING_ENABLE_TECO=1
+            -std=c++17
+            -c
+            -fPIC
+            "${TECO_DIR}/kernels/teco_host_runtime.scpp"
+            -I "${CMAKE_CURRENT_SOURCE_DIR}/src"
+            -o "${CMAKE_CURRENT_BINARY_DIR}/teco_host_runtime.o"
+        DEPENDS
+            "${TECO_DIR}/kernels/teco_host_runtime.scpp"
+            "${TECO_DIR}/kernels/teco_decode_kernel.scpp"
+            ${TECO_DEVICE_HEADERS}
+        COMMENT "Compiling PyMatching Teco host runtime via tecocc"
+        VERBATIM)
+    set_source_files_properties(
+        "${CMAKE_CURRENT_BINARY_DIR}/teco_host_runtime.o"
+        PROPERTIES GENERATED TRUE EXTERNAL_OBJECT TRUE)
+    add_library(pymatching_teco_runtime STATIC
+        "${CMAKE_CURRENT_BINARY_DIR}/teco_host_runtime.o")
+    set_target_properties(pymatching_teco_runtime PROPERTIES LINKER_LANGUAGE CXX)
+    target_link_directories(pymatching_teco_runtime PUBLIC "$ENV{SDAA_HOME}/lib64")
+    target_link_libraries(pymatching_teco_runtime PUBLIC sdaart sddev tecogdbsym dl rt pthread)
+
+    # ---- Standalone kernel smoke binary (built by tecocc) ----
+    add_custom_command(
+        OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_decode_kernel.out"
+        COMMAND
+            "${TECOCC_EXECUTABLE}"
+            -std=c++17
+            "${TECO_DIR}/kernels/teco_decode_kernel.scpp"
+            -I "${CMAKE_CURRENT_SOURCE_DIR}/src"
+            -o "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_decode_kernel.out"
+        DEPENDS
+            "${TECO_DIR}/kernels/teco_decode_kernel.scpp"
+            ${TECO_DEVICE_HEADERS}
+        COMMENT "Compiling PyMatching Teco standalone kernel smoke binary"
+        VERBATIM)
+    add_custom_target(pymatching_teco_kernel ALL
+        DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_decode_kernel.out")
+
+    # ---- Leaf-layer-only tecocc TU (Stage 3) ----
+    set(TECO_LEAVES_DEVICE_SCPP "${TECO_DIR}/kernels/teco_leaves_device.scpp")
+    set(TECO_LEAVES_UPSTREAM
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/ints.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/arena.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/tracker/cyclic.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/tracker/flood_check_event.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/tracker/flood_check_event.cc"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/tracker/queued_event_tracker.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/tracker/radix_heap_queue.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder_matcher_interop/varying.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder_matcher_interop/varying.inl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder_matcher_interop/compressed_edge.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder_matcher_interop/compressed_edge.cc"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder_matcher_interop/region_edge.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder_matcher_interop/region_edge.cc"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder_matcher_interop/mwpm_event.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/pymatching/sparse_blossom/flooder_matcher_interop/mwpm_event.cc")
+    add_custom_command(
+        OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_leaves_device.out"
+        COMMAND
+            "${TECOCC_EXECUTABLE}"
+            -std=c++17
+            "${TECO_LEAVES_DEVICE_SCPP}"
+            -I "${CMAKE_CURRENT_SOURCE_DIR}/src"
+            -o "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_leaves_device.out"
+        DEPENDS
+            "${TECO_LEAVES_DEVICE_SCPP}"
+            ${TECO_LEAVES_UPSTREAM}
+            ${TECO_DEVICE_HEADERS}
+        COMMENT "Compiling PyMatching Teco leaves-layer smoke binary"
+        VERBATIM)
+    add_custom_target(pymatching_teco_leaves ALL
+        DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_leaves_device.out")
+
+    add_dependencies(pymatching_tests pymatching_teco_leaves)
+
+    target_compile_definitions(pymatching_tests
+        PRIVATE
+            "PYMATCHING_TECO_LEAVES_SMOKE=\"${CMAKE_CURRENT_BINARY_DIR}/pymatching_teco_leaves_device.out\"")
+
+    # ---- Attach the host adapter and runtime to every consumer target ----
+    target_sources(pymatching         PRIVATE ${TECO_HOST_SOURCES})
+    target_sources(pymatching_tests   PRIVATE ${TECO_HOST_SOURCES} ${TECO_HOST_TEST_SOURCES})
+    target_sources(pymatching_perf    PRIVATE ${TECO_HOST_SOURCES})
+    target_sources(libpymatching      PRIVATE ${TECO_HOST_SOURCES})
+
+    target_compile_definitions(pymatching        PRIVATE PYMATCHING_ENABLE_TECO=1)
+    target_compile_definitions(pymatching_tests  PRIVATE PYMATCHING_ENABLE_TECO=1)
+    target_compile_definitions(pymatching_perf   PRIVATE PYMATCHING_ENABLE_TECO=1)
+    target_compile_definitions(libpymatching     PRIVATE PYMATCHING_ENABLE_TECO=1)
+
+    target_link_libraries(pymatching       pymatching_teco_runtime)
+    target_link_libraries(pymatching_tests pymatching_teco_runtime)
+    target_link_libraries(pymatching_perf  pymatching_teco_runtime)
+    target_link_libraries(libpymatching    pymatching_teco_runtime)
+endif()
+
 include(GoogleTest)
-gtest_discover_tests(pymatching_tests)
+gtest_discover_tests(pymatching_tests DISCOVERY_MODE PRE_TEST)
 
 IF(EXISTS ${CMAKE_CURRENT_LIST_DIR}/pybind11/CMakeLists.txt)
     add_subdirectory(pybind11)
     pybind11_add_module(_cpp_pymatching ${PYTHON_API_FILES} ${SOURCE_FILES_NO_MAIN})
     target_link_libraries(_cpp_pymatching PRIVATE libstim)
     target_compile_options(_cpp_pymatching PRIVATE ${ARCH_OPT})
+    if(PYMATCHING_ENABLE_TECO)
+        target_compile_definitions(_cpp_pymatching PRIVATE PYMATCHING_ENABLE_TECO=1)
+        target_link_libraries(_cpp_pymatching PRIVATE pymatching_teco_runtime)
+    endif()
 else()
     message("WARNING: Skipped the pybind11 module _cpp_pymatching because the `pybind11` git submodule isn't present. To fix, run `git submodule update --init --recursive`")
 endif()

@@ -12,26 +12,32 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+
 #include "pymatching/sparse_blossom/flooder_matcher_interop/compressed_edge.h"
 
-bool pm::CompressedEdge::operator==(const pm::CompressedEdge &rhs) const {
+PM_DEV bool pm::CompressedEdge::operator==(const pm::CompressedEdge &rhs) const {
     return loc_from == rhs.loc_from && loc_to == rhs.loc_to && obs_mask == rhs.obs_mask;
 }
 
-bool pm::CompressedEdge::operator!=(const pm::CompressedEdge &rhs) const {
+PM_DEV bool pm::CompressedEdge::operator!=(const pm::CompressedEdge &rhs) const {
     return !(rhs == *this);
 }
 
-std::string pm::CompressedEdge::str() const {
-    std::stringstream out;
+#ifndef __TECOCC__
+PM_DEV std::string pm::CompressedEdge::str() const {
+    PM_STRINGSTREAM out;
     out << *this;
     return out.str();
 }
+#endif
 
-std::ostream &pm::operator<<(std::ostream &out, const pm::CompressedEdge &edge) {
+#ifndef __TECOCC__
+PM_DEV std::ostream &pm::operator<<(std::ostream &out, const pm::CompressedEdge &edge) {
     out << "CompressedEdge{.obs_mask=" << edge.obs_mask;
     out << ", .loc_from=" << edge.loc_from;
     out << ", .loc_to=" << edge.loc_to;
     out << "}";
     return out;
 }
+#endif

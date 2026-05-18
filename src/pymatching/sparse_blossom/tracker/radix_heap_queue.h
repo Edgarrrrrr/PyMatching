@@ -15,12 +15,16 @@
 #ifndef PYMATCHING2_BUCKET_QUEUE_H
 #define PYMATCHING2_BUCKET_QUEUE_H
 
-#include <algorithm>
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include <array>
+#ifndef __TECOCC__
+#include <algorithm>
 #include <bit>
 #include <iostream>
 #include <queue>
 #include <vector>
+#endif
 
 #include "pymatching/sparse_blossom/ints.h"
 #include "pymatching/sparse_blossom/tracker/cyclic.h"
@@ -67,46 +71,52 @@ namespace pm {
 /// - Get dequeued out of bucket 0 and yielded as a result.
 template <bool use_validation>
 struct radix_heap_queue {
-    std::array<std::vector<FloodCheckEvent>, sizeof(pm::cyclic_time_int) * 8 + 1> bit_buckets;
+    std::array<PM_VECTOR_OF(FloodCheckEvent, pm::caps::RADIX_HEAP_BUCKET_DEPTH), sizeof(pm::cyclic_time_int) * 8 + 1> bit_buckets;
     pm::cumulative_time_int cur_time;
     size_t _num_enqueued;
 
-    radix_heap_queue() : cur_time{0}, _num_enqueued(0) {
+    PM_DEV radix_heap_queue() : cur_time{0}, _num_enqueued(0) {
     }
 
-    size_t size() const {
+    PM_DEV size_t size() const {
         return _num_enqueued;
     }
 
-    bool empty() const {
+    PM_DEV bool empty() const {
         return _num_enqueued == 0;
     }
 
     /// Determines which bucket an event with the given time should go into.
-    inline size_t cur_bit_bucket_for(cyclic_time_int time) const {
+    PM_DEV inline size_t cur_bit_bucket_for(cyclic_time_int time) const {
+#ifdef __TECOCC__
+        return pm::dev::bit_width((uint64_t)(time.value ^ cyclic_time_int{cur_time}.value));
+#else
         return std::bit_width((uint64_t)(time.value ^ cyclic_time_int{cur_time}.value));
+#endif
     }
 
     /// Adds an event to the priority queue.
     ///
     /// The event MUST NOT be cycle-before the current time.
-    void enqueue(FloodCheckEvent event) {
+    PM_DEV void enqueue(FloodCheckEvent event) {
+#ifndef __TECOCC__
         if (use_validation) {
             if (event.time < cyclic_time_int{cur_time}) {
-                std::stringstream ss;
+                PM_STRINGSTREAM ss;
                 ss << "Attempted to schedule an event cycle-before the present.\n";
                 ss << "    current time: " << cur_time << "\n";
                 ss << "    tentative event: " << event << "\n";
-                throw std::invalid_argument(ss.str());
+                PM_THROW(std::invalid_argument(ss.str()));
             }
         }
+#endif
         auto target_bucket = cur_bit_bucket_for(event.time);
         bit_buckets[target_bucket].push_back(event);
         _num_enqueued++;
     }
 
     /// Checks if all events are in the correct bucket.
-    bool satisfies_invariants() const {
+    PM_DEV bool satisfies_invariants() const {
         for (size_t b = 0; b < bit_buckets.size() - 1; b++) {
             for (size_t k = 0; k < bit_buckets[b].size(); k++) {
                 if (cur_bit_bucket_for(bit_buckets[b][k].time) != b) {
@@ -120,7 +130,7 @@ struct radix_heap_queue {
     /// Dequeues the next event.
     ///
     /// If the queue is empty, a tentative event with type NO_TENTATIVE_EVENT is returned.
-    FloodCheckEvent dequeue() {
+    PM_DEV FloodCheckEvent dequeue() {
         if (_num_enqueued == 0)
             return FloodCheckEvent(cyclic_time_int{0});
         if (bit_buckets[0].empty()) {
@@ -134,7 +144,11 @@ struct radix_heap_queue {
 
             if (b == 1) {
                 // Special case:
+#ifdef __TECOCC__
+                pm::dev::swap(bit_buckets[0], bit_buckets[1]);
+#else
                 std::swap(bit_buckets[0], bit_buckets[1]);
+#endif
                 cur_time++;
             } else {
                 auto &source_bucket = bit_buckets[b];
@@ -142,7 +156,11 @@ struct radix_heap_queue {
                 // Advance time to the minimum time in the bucket.
                 decltype(cyclic_time_int::value) min_time = source_bucket[0].time.value;
                 for (size_t k = 1; k < source_bucket.size(); k++) {
+#ifdef __TECOCC__
+                    min_time = pm::dev::min(min_time, source_bucket[k].time.value);
+#else
                     min_time = std::min(min_time, source_bucket[k].time.value);
+#endif
                 }
                 cur_time = cyclic_time_int{min_time}.widen_from_nearby_reference(cur_time);
 
@@ -165,8 +183,9 @@ struct radix_heap_queue {
     ///
     /// This method mostly exacts to facilitate testing. It doesn't really make sense to use it
     /// during normal operation.
-    std::vector<FloodCheckEvent> to_vector() const {
-        std::vector<FloodCheckEvent> result;
+#ifndef __TECOCC__
+    PM_DEV PM_VECTOR_OF(FloodCheckEvent, pm::caps::RADIX_HEAP_BUCKET_DEPTH) to_vector() const {
+        PM_VECTOR_OF(FloodCheckEvent, pm::caps::RADIX_HEAP_BUCKET_DEPTH) result;
         for (size_t b = 0; b < bit_buckets.size() - 1; b++) {
             result.insert(result.begin(), bit_buckets[b].begin(), bit_buckets[b].end());
         }
@@ -176,17 +195,19 @@ struct radix_heap_queue {
         return result;
     }
 
-    std::string str() const;
+    PM_DEV std::string str() const;
+#endif
 
     /// Clear all remaining events from the queue
-    void clear();
+    PM_DEV void clear();
 
     /// Clear the queue and set cur_time = 0
-    void reset();
+    PM_DEV void reset();
 };
 
+#ifndef __TECOCC__
 template <bool use_validation>
-std::ostream &operator<<(std::ostream &out, radix_heap_queue<use_validation> q) {
+PM_DEV std::ostream &operator<<(std::ostream &out, radix_heap_queue<use_validation> q) {
     out << "bit_bucket_queue {\n";
     out << "    cur_time=" << q.cur_time << "\n";
     for (size_t b = 0; b < q.bit_buckets.size() - 1; b++) {
@@ -205,16 +226,19 @@ std::ostream &operator<<(std::ostream &out, radix_heap_queue<use_validation> q) 
     out << "}";
     return out;
 }
+#endif
 
+#ifndef __TECOCC__
 template <bool use_validation>
-std::string radix_heap_queue<use_validation>::str() const {
-    std::stringstream ss;
+PM_DEV std::string radix_heap_queue<use_validation>::str() const {
+    PM_STRINGSTREAM ss;
     ss << *this;
     return ss.str();
 }
+#endif
 
 template <bool use_validation>
-void radix_heap_queue<use_validation>::clear() {
+PM_DEV void radix_heap_queue<use_validation>::clear() {
     size_t b = 0;
     while (!empty()) {
         _num_enqueued -= bit_buckets[b].size();
@@ -224,7 +248,7 @@ void radix_heap_queue<use_validation>::clear() {
 }
 
 template <bool use_validation>
-void radix_heap_queue<use_validation>::reset() {
+PM_DEV void radix_heap_queue<use_validation>::reset() {
     clear();
     cur_time = 0;
 }

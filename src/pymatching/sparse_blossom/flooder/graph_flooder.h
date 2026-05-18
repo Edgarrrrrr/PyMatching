@@ -15,6 +15,8 @@
 #ifndef PYMATCHING2_GRAPH_FLOODER_H
 #define PYMATCHING2_GRAPH_FLOODER_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include <queue>
 
 #include "pymatching/sparse_blossom/arena.h"
@@ -41,47 +43,47 @@ struct GraphFlooder {
 
     Arena<GraphFillRegion> region_arena;
 
-    std::vector<CompressedEdge> match_edges;
+    PM_DEV PM_VECTOR_OF(CompressedEdge, pm::caps::MATCH_EDGES_PER_MWPM) match_edges;
 
     /// These are the detection events that would occur if an error occurred on every edge that has a negative weight.
     /// Stored as a sorted vector of indices of detection events.
-    std::vector<uint64_t> negative_weight_detection_events;
+    PM_DEV PM_VECTOR_OF(uint64_t, pm::caps::MATCH_EDGES_PER_MWPM) negative_weight_detection_events;
     /// These are the observables that would be flipped if an error occurred on every edge that has a negative weight.
     /// Stored as a sorted vector of indices of observables.
-    std::vector<size_t> negative_weight_observables;
+    PM_DEV PM_VECTOR_OF(size_t, pm::caps::MATCH_EDGES_PER_MWPM) negative_weight_observables;
     /// Observable mask corresponding to the observables that would be flipped if an error occurred on every edge that
     /// has a negative weight. Only used for fewer than 64 (=sizeof(pm::obs_int)*8) observables.
     pm::obs_int negative_weight_obs_mask;
     /// The sum of the edge weights of all edges with negative edge weights.
     pm::total_weight_int negative_weight_sum;
 
-    GraphFlooder();
-    explicit GraphFlooder(MatchingGraph graph);
-    GraphFlooder(GraphFlooder&&) noexcept;
-    MwpmEvent run_until_next_mwpm_notification();
-    void set_region_growing(pm::GraphFillRegion& region);
-    void set_region_frozen(pm::GraphFillRegion& region);
-    void set_region_shrinking(pm::GraphFillRegion& region);
-    GraphFillRegion* create_blossom(std::vector<RegionEdge>& contained_regions);
-    void schedule_tentative_shrink_event(GraphFillRegion& region);
-    void reschedule_events_at_detector_node(DetectorNode& detector_node);
-    void do_region_created_at_empty_detector_node(GraphFillRegion& region, DetectorNode& detector_node);
+    PM_DEV GraphFlooder();
+    PM_DEV explicit GraphFlooder(MatchingGraph graph);
+    PM_DEV GraphFlooder(GraphFlooder&&) noexcept;
+    PM_DEV MwpmEvent run_until_next_mwpm_notification();
+    PM_DEV void set_region_growing(pm::GraphFillRegion& region);
+    PM_DEV void set_region_frozen(pm::GraphFillRegion& region);
+    PM_DEV void set_region_shrinking(pm::GraphFillRegion& region);
+    PM_DEV GraphFillRegion* create_blossom(PM_VECTOR_OF(RegionEdge, pm::caps::MATCH_EDGES_PER_MWPM)& contained_regions);
+    PM_DEV void schedule_tentative_shrink_event(GraphFillRegion& region);
+    PM_DEV void reschedule_events_at_detector_node(DetectorNode& detector_node);
+    PM_DEV void do_region_created_at_empty_detector_node(GraphFillRegion& region, DetectorNode& detector_node);
     void do_region_arriving_at_empty_detector_node(
         GraphFillRegion& region, DetectorNode& empty_node, const DetectorNode& from_node, size_t from_to_empty_index);
-    MwpmEvent do_region_shrinking(GraphFillRegion& shrinking_region);
-    pm::MwpmEvent do_neighbor_interaction(DetectorNode& src, size_t src_to_dst_index, DetectorNode& dst);
-    pm::MwpmEvent do_region_hit_boundary_interaction(DetectorNode& node);
-    static MwpmEvent do_degenerate_implosion(const GraphFillRegion& region);
-    static MwpmEvent do_blossom_shattering(GraphFillRegion& region);
-    bool dequeue_decision(pm::FloodCheckEvent ev);
+    PM_DEV MwpmEvent do_region_shrinking(GraphFillRegion& shrinking_region);
+    PM_DEV pm::MwpmEvent do_neighbor_interaction(DetectorNode& src, size_t src_to_dst_index, DetectorNode& dst);
+    PM_DEV pm::MwpmEvent do_region_hit_boundary_interaction(DetectorNode& node);
+    PM_DEV static MwpmEvent do_degenerate_implosion(const GraphFillRegion& region);
+    PM_DEV static MwpmEvent do_blossom_shattering(GraphFillRegion& region);
+    PM_DEV bool dequeue_decision(pm::FloodCheckEvent ev);
     std::pair<size_t, pm::cumulative_time_int> find_next_event_at_node_returning_neighbor_index_and_time(
         const DetectorNode& detector_node) const;
-    pm::MwpmEvent do_look_at_node_event(DetectorNode& node);
+    PM_DEV pm::MwpmEvent do_look_at_node_event(DetectorNode& node);
 
-    pm::FloodCheckEvent dequeue_valid();
-    pm::MwpmEvent process_tentative_event_returning_mwpm_event(FloodCheckEvent tentative_event);
+    PM_DEV pm::FloodCheckEvent dequeue_valid();
+    PM_DEV pm::MwpmEvent process_tentative_event_returning_mwpm_event(FloodCheckEvent tentative_event);
 
-    void sync_negative_weight_observables_and_detection_events();
+    PM_DEV void sync_negative_weight_observables_and_detection_events();
 };
 
 }  // namespace pm

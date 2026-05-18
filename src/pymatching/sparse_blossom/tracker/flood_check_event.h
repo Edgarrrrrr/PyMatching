@@ -15,6 +15,8 @@
 #ifndef PYMATCHING2_FLOOD_CHECK_EVENT_H
 #define PYMATCHING2_FLOOD_CHECK_EVENT_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include "pymatching/sparse_blossom/ints.h"
 
 namespace pm {
@@ -56,36 +58,50 @@ struct FloodCheckEvent {
     cyclic_time_int time;
     FloodCheckEventType tentative_event_type;
 
-    FloodCheckEvent(DetectorNode *data, cyclic_time_int time);
-    FloodCheckEvent(GraphFillRegion *data, cyclic_time_int time);
-    FloodCheckEvent(SearchDetectorNode *data, cyclic_time_int time);
-    explicit FloodCheckEvent(cyclic_time_int time);
-    FloodCheckEvent() = delete;
+    PM_DEV FloodCheckEvent(DetectorNode *data, cyclic_time_int time);
+    PM_DEV FloodCheckEvent(GraphFillRegion *data, cyclic_time_int time);
+    PM_DEV FloodCheckEvent(SearchDetectorNode *data, cyclic_time_int time);
+    PM_DEV explicit FloodCheckEvent(cyclic_time_int time);
+#ifdef __TECOCC__
+    PM_DEV FloodCheckEvent();
+#else
+    PM_DEV FloodCheckEvent() = delete;
+#endif
 
-    bool operator==(const FloodCheckEvent &rhs) const;
-    bool operator!=(const FloodCheckEvent &rhs) const;
+    PM_DEV bool operator==(const FloodCheckEvent &rhs) const;
+    PM_DEV bool operator!=(const FloodCheckEvent &rhs) const;
 
-    std::string str() const;
+#ifndef __TECOCC__
+    PM_DEV std::string str() const;
+#endif
 };
 
-inline FloodCheckEvent::FloodCheckEvent(DetectorNode *data_look_at_node, cyclic_time_int time)
+PM_DEV inline FloodCheckEvent::FloodCheckEvent(DetectorNode *data_look_at_node, cyclic_time_int time)
     : data_look_at_node(data_look_at_node), time(time), tentative_event_type(LOOK_AT_NODE) {
 }
 
-inline FloodCheckEvent::FloodCheckEvent(GraphFillRegion *data_look_at_shrinking_region, cyclic_time_int time)
+PM_DEV inline FloodCheckEvent::FloodCheckEvent(GraphFillRegion *data_look_at_shrinking_region, cyclic_time_int time)
     : data_look_at_shrinking_region(data_look_at_shrinking_region),
       time(time),
       tentative_event_type(LOOK_AT_SHRINKING_REGION) {
 }
 
-inline FloodCheckEvent::FloodCheckEvent(SearchDetectorNode *data_look_at_search_node, cyclic_time_int time)
+PM_DEV inline FloodCheckEvent::FloodCheckEvent(SearchDetectorNode *data_look_at_search_node, cyclic_time_int time)
     : data_look_at_search_node(data_look_at_search_node), time(time), tentative_event_type(LOOK_AT_SEARCH_NODE) {
 }
 
-inline FloodCheckEvent::FloodCheckEvent(cyclic_time_int time) : time(time), tentative_event_type(NO_FLOOD_CHECK_EVENT) {
+PM_DEV inline FloodCheckEvent::FloodCheckEvent(cyclic_time_int time) : time(time), tentative_event_type(NO_FLOOD_CHECK_EVENT) {
 }
 
-std::ostream &operator<<(std::ostream &out, const FloodCheckEvent &c);
+#ifdef __TECOCC__
+PM_DEV inline FloodCheckEvent::FloodCheckEvent() : time(0), tentative_event_type(NO_FLOOD_CHECK_EVENT) {
+    data_look_at_node = nullptr;
+}
+#endif
+
+#ifndef __TECOCC__
+PM_DEV std::ostream &operator<<(std::ostream &out, const FloodCheckEvent &c);
+#endif
 
 }  // namespace pm
 

@@ -1,10 +1,10 @@
 {
-  "current_stage": "leaves",
-  "updated_at_utc": "2026-05-18T10:30:00Z",
+  "current_stage": "flooder",
+  "updated_at_utc": "2026-05-18T11:37:37Z",
   "stages": {
     "skeleton":     { "status": "completed", "notes": "stage 1 plumbing: empty __global__ kernel, host runtime, CMake glue" },
     "dev_compat":   { "status": "completed", "notes": "stage 2 pm::dev veneer (Vector/Map/Set/UnorderedMap/Optional/sort/find_if/bit_width); PmDevHostVeneer.* gtests pass" },
-    "leaves":       { "status": "in_progress", "notes": "stage 3: build leaves under tecocc via teco_pymatching_device.scpp (currently NOT wired into CMake)" },
+    "leaves":       { "status": "completed", "completed_at_utc": "2026-05-18T11:37:37Z", "commit_sha": "", "notes": "stage 3: teco_leaves_device.scpp + pymatching_teco_leaves; leaf layer tecocc; TecoLeaves.SmokeBinaryRuns; pm::dev error state fix" },
     "flooder":      { "status": "pending" },
     "matcher":      { "status": "pending" },
     "driver":       { "status": "pending" },

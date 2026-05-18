@@ -15,6 +15,8 @@
 #ifndef PYMATCHING2_GRAPH_FILL_REGION_H
 #define PYMATCHING2_GRAPH_FILL_REGION_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include <vector>
 
 #include "pymatching/sparse_blossom/flooder/match.h"
@@ -50,46 +52,46 @@ struct GraphFillRegion {
 
     /// If this region is a blossom, these are its child regions along with the cyclic paths
     /// between the children.
-    std::vector<pm::RegionEdge> blossom_children;
+    PM_DEV PM_VECTOR_OF(pm::RegionEdge, pm::caps::SHELL_NODES_PER_REGION) blossom_children;
     /// The set of nodes directly owned by this region. Note that this vector does not include
     /// the nodes indirectly owned by this region that are owned by the blossom children of this
     /// region (or their children or etc).
-    std::vector<pm::DetectorNode*> shell_area;
+    PM_DEV PM_VECTOR_OF(pm::DetectorNode*, pm::caps::SHELL_NODES_PER_REGION) shell_area;
 
-    void cleanup_shell_area();
+    PM_DEV void cleanup_shell_area();
 
-    GraphFillRegion();
-    GraphFillRegion(GraphFillRegion&&);
-    GraphFillRegion(const GraphFillRegion&) = delete;
-    bool tree_equal(const pm::GraphFillRegion& other) const;
+    PM_DEV GraphFillRegion();
+    PM_DEV GraphFillRegion(GraphFillRegion&&);
+    PM_DEV GraphFillRegion(const GraphFillRegion&) = delete;
+    PM_DEV bool tree_equal(const pm::GraphFillRegion& other) const;
 
-    void add_match(pm::GraphFillRegion* match, const pm::CompressedEdge& edge);
+    PM_DEV void add_match(pm::GraphFillRegion* match, const pm::CompressedEdge& edge);
 
     template <typename Callable>
-    void do_op_for_each_node_in_total_area(const Callable& func);
+    PM_DEV void do_op_for_each_node_in_total_area(const Callable& func);
     template <typename Callable>
-    void do_op_for_each_descendant_and_self(const Callable& func);
-    void clear_blossom_parent();
-    void clear_blossom_parent_ignoring_wrapped_radius();
-    void wrap_into_blossom(GraphFillRegion* new_blossom_parent_and_top);
+    PM_DEV void do_op_for_each_descendant_and_self(const Callable& func);
+    PM_DEV void clear_blossom_parent();
+    PM_DEV void clear_blossom_parent_ignoring_wrapped_radius();
+    PM_DEV void wrap_into_blossom(GraphFillRegion* new_blossom_parent_and_top);
 
     /// Determines if rhs is an ancestor of, or the same as, lhs.
     /// Caution: The equality used here is reference equality (not tree equality like operator==).
-    bool operator<=(const GraphFillRegion& rhs) const;
+    PM_DEV bool operator<=(const GraphFillRegion& rhs) const;
     /// Determines if rhs is an ancestor of, but not the same as, lhs.
-    bool operator<(const GraphFillRegion& rhs) const;
+    PM_DEV bool operator<(const GraphFillRegion& rhs) const;
     /// Determines if rhs is a descendent of, or the same as, lhs.
     /// Caution: The equality used here is reference equality (not tree equality like operator==).
-    bool operator>=(const GraphFillRegion& rhs) const;
+    PM_DEV bool operator>=(const GraphFillRegion& rhs) const;
     /// Determines if rhs is a descendent of, but not the same as, lhs.
-    bool operator>(const GraphFillRegion& rhs) const;
+    PM_DEV bool operator>(const GraphFillRegion& rhs) const;
 
-    bool operator==(const GraphFillRegion& rhs) const;
-    bool operator!=(const GraphFillRegion& rhs) const;
+    PM_DEV bool operator==(const GraphFillRegion& rhs) const;
+    PM_DEV bool operator!=(const GraphFillRegion& rhs) const;
 };
 
 template <typename Callable>
-inline void pm::GraphFillRegion::do_op_for_each_node_in_total_area(const Callable& func) {
+PM_DEV inline void pm::GraphFillRegion::do_op_for_each_node_in_total_area(const Callable& func) {
     for (size_t i = 0; i < shell_area.size(); i++) {
         func(shell_area[shell_area.size() - i - 1]);
     }
@@ -99,7 +101,7 @@ inline void pm::GraphFillRegion::do_op_for_each_node_in_total_area(const Callabl
 }
 
 template <typename Callable>
-inline void pm::GraphFillRegion::do_op_for_each_descendant_and_self(const Callable& func) {
+PM_DEV inline void pm::GraphFillRegion::do_op_for_each_descendant_and_self(const Callable& func) {
     func(this);
     for (RegionEdge& child : blossom_children) {
         child.region->do_op_for_each_descendant_and_self(func);

@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+
 #include "pymatching/sparse_blossom/matcher/mwpm.h"
 
 #include <set>
@@ -21,14 +23,14 @@
 
 using namespace pm;
 
-Mwpm::Mwpm(GraphFlooder flooder) : flooder(std::move(flooder)) {
+PM_DEV Mwpm::Mwpm(GraphFlooder flooder) : flooder(std::move(flooder)) {
 }
 
 Mwpm::Mwpm(GraphFlooder flooder, SearchFlooder search_flooder)
     : flooder(std::move(flooder)), search_flooder(std::move(search_flooder)) {
 }
 
-Mwpm &Mwpm::operator=(Mwpm &&other) noexcept {
+PM_DEV Mwpm &Mwpm::operator=(Mwpm &&other) noexcept {
     if (this != &other) {
         this->~Mwpm();
         new (this) Mwpm(std::move(other));
@@ -42,7 +44,7 @@ Mwpm::Mwpm(Mwpm &&other) noexcept
       search_flooder(std::move(other.search_flooder)) {
 }
 
-void Mwpm::shatter_descendants_into_matches_and_freeze(AltTreeNode &alt_tree_node) {
+PM_DEV void Mwpm::shatter_descendants_into_matches_and_freeze(AltTreeNode &alt_tree_node) {
     for (auto &child_edge : alt_tree_node.children) {
         shatter_descendants_into_matches_and_freeze(*child_edge.alt_tree_node);
     }
@@ -60,7 +62,7 @@ void Mwpm::shatter_descendants_into_matches_and_freeze(AltTreeNode &alt_tree_nod
     node_arena.del(&alt_tree_node);
 }
 
-void Mwpm::handle_tree_hitting_boundary(const RegionHitBoundaryEventData &event) {
+PM_DEV void Mwpm::handle_tree_hitting_boundary(const RegionHitBoundaryEventData &event) {
     auto node = event.region->alt_tree_node;
     node->become_root();
     // Match descendents, deleting AltTreeNodes and freezing GraphFillRegions
@@ -82,7 +84,7 @@ void Mwpm::handle_tree_hitting_boundary_match(
     shatter_descendants_into_matches_and_freeze(*alt_tree_node);
 }
 
-void Mwpm::handle_tree_hitting_other_tree(const RegionHitRegionEventData &event) {
+PM_DEV void Mwpm::handle_tree_hitting_other_tree(const RegionHitRegionEventData &event) {
     auto alt_node_1 = event.region1->alt_tree_node;
     auto alt_node_2 = event.region2->alt_tree_node;
     // Tree rotation
@@ -104,9 +106,9 @@ AltTreeNode *Mwpm::make_child(
     GraphFillRegion *child_outer_region,
     const CompressedEdge &child_inner_to_outer_edge,
     const CompressedEdge &child_compressed_edge) {
-    auto child = node_arena.alloc_unconstructed();
+    PM_DEV auto child = node_arena.alloc_unconstructed();
     new (child) AltTreeNode(child_inner_region, child_outer_region, child_inner_to_outer_edge);
-    auto child_alt_tree_edge = AltTreeEdge(child, child_compressed_edge);
+    PM_DEV auto child_alt_tree_edge = AltTreeEdge(child, child_compressed_edge);
     parent.add_child(child_alt_tree_edge);
     return child;
 }
@@ -129,21 +131,21 @@ void Mwpm::handle_tree_hitting_match(
     flooder.set_region_growing(*other_match);
 }
 
-void Mwpm::handle_tree_hitting_self(const RegionHitRegionEventData &event, AltTreeNode *common_ancestor) {
+PM_DEV void Mwpm::handle_tree_hitting_self(const RegionHitRegionEventData &event, AltTreeNode *common_ancestor) {
     auto alt_node_1 = event.region1->alt_tree_node;
     auto alt_node_2 = event.region2->alt_tree_node;
-    auto prune_result_1 = alt_node_1->prune_upward_path_stopping_before(node_arena, common_ancestor, true);
-    auto prune_result_2 = alt_node_2->prune_upward_path_stopping_before(node_arena, common_ancestor, false);
+    PM_DEV auto prune_result_1 = alt_node_1->prune_upward_path_stopping_before(node_arena, common_ancestor, true);
+    PM_DEV auto prune_result_2 = alt_node_2->prune_upward_path_stopping_before(node_arena, common_ancestor, false);
 
     // Construct blossom region cycle
-    auto blossom_cycle = std::move(prune_result_2.pruned_path_region_edges);
-    auto p1s = prune_result_1.pruned_path_region_edges.size();
+    PM_DEV auto blossom_cycle = std::move(prune_result_2.pruned_path_region_edges);
+    PM_DEV auto p1s = prune_result_1.pruned_path_region_edges.size();
     blossom_cycle.reserve(blossom_cycle.size() + p1s + 1);
     for (size_t i = 0; i < p1s; i++)
         blossom_cycle.push_back(prune_result_1.pruned_path_region_edges[p1s - i - 1]);
     blossom_cycle.push_back(RegionEdge{event.region1, event.edge});
     common_ancestor->outer_region->alt_tree_node = nullptr;
-    auto blossom_region = flooder.create_blossom(blossom_cycle);
+    PM_DEV auto blossom_region = flooder.create_blossom(blossom_cycle);
 
     common_ancestor->outer_region = blossom_region;
     blossom_region->alt_tree_node = common_ancestor;
@@ -157,7 +159,7 @@ void Mwpm::handle_tree_hitting_self(const RegionHitRegionEventData &event, AltTr
     }
 }
 
-void Mwpm::handle_blossom_shattering(const BlossomShatterEventData &event) {
+PM_DEV void Mwpm::handle_blossom_shattering(const BlossomShatterEventData &event) {
     for (auto &child : event.blossom_region->blossom_children) {
         child.region->clear_blossom_parent();
     }
@@ -165,9 +167,9 @@ void Mwpm::handle_blossom_shattering(const BlossomShatterEventData &event) {
     // First find indices of in_parent_region and in_child_region
     // in_parent_region is the blossom cycle region connected to the parent of the blossom inner node.
     // in_child_region is the blossom cycle region connected to the child of the inner node
-    auto blossom_cycle = std::move(event.blossom_region->blossom_children);
+    PM_DEV auto blossom_cycle = std::move(event.blossom_region->blossom_children);
     auto blossom_alt_node = event.blossom_region->alt_tree_node;
-    size_t bsize = blossom_cycle.size();
+    PM_DEV size_t bsize = blossom_cycle.size();
     size_t parent_idx = 0;
     size_t child_idx = 0;
     for (size_t i = 0; i < bsize; i++) {
@@ -180,7 +182,7 @@ void Mwpm::handle_blossom_shattering(const BlossomShatterEventData &event) {
     }
 
     // Length of path starting on in_parent and stopping before in_child
-    size_t gap = ((child_idx + bsize - parent_idx) % bsize);
+    PM_DEV size_t gap = ((child_idx + bsize - parent_idx) % bsize);
     AltTreeNode *current_alt_node;
     size_t evens_start, evens_end;
 
@@ -188,7 +190,7 @@ void Mwpm::handle_blossom_shattering(const BlossomShatterEventData &event) {
     unstable_erase(current_alt_node->children, [blossom_alt_node](AltTreeEdge x) {
         return x.alt_tree_node == blossom_alt_node;
     });
-    auto child_edge = blossom_alt_node->parent.edge.reversed();
+    PM_DEV auto child_edge = blossom_alt_node->parent.edge.reversed();
 
     if (gap % 2 == 0) {
         // The path starting after in_child and stopping before in_parent is even length. Regions will
@@ -233,7 +235,7 @@ void Mwpm::handle_blossom_shattering(const BlossomShatterEventData &event) {
 
     for (size_t j = evens_start; j < evens_end; j += 2) {
         size_t k1 = j % bsize;
-        size_t k2 = (j + 1) % bsize;
+        PM_DEV size_t k2 = (j + 1) % bsize;
         blossom_cycle[k1].region->add_match(blossom_cycle[k2].region, blossom_cycle[k1].edge);
 
         // The blossom regions were previously shrinking. Now they are stopped. This can create new
@@ -254,12 +256,12 @@ void Mwpm::handle_blossom_shattering(const BlossomShatterEventData &event) {
     flooder.region_arena.del(event.blossom_region);
 }
 
-void Mwpm::handle_region_hit_region(const MwpmEvent event) {
+PM_DEV void Mwpm::handle_region_hit_region(const MwpmEvent event) {
     const auto &d = event.region_hit_region_event_data;
     auto alt_node_1 = d.region1->alt_tree_node;
     auto alt_node_2 = d.region2->alt_tree_node;
     if (alt_node_1 && alt_node_2) {
-        auto common_ancestor = alt_node_1->most_recent_common_ancestor(*alt_node_2);
+        PM_DEV auto common_ancestor = alt_node_1->most_recent_common_ancestor(*alt_node_2);
         if (!common_ancestor) {
             handle_tree_hitting_other_tree(d);
         } else {
@@ -281,7 +283,7 @@ void Mwpm::handle_region_hit_region(const MwpmEvent event) {
         }
     }
 }
-void Mwpm::process_event(const MwpmEvent &event) {
+PM_DEV void Mwpm::process_event(const MwpmEvent &event) {
     switch (event.event_type) {
         case REGION_HIT_REGION:
             handle_region_hit_region(event);
@@ -296,7 +298,7 @@ void Mwpm::process_event(const MwpmEvent &event) {
             // Do nothing.
             break;
         default:
-            throw std::invalid_argument("Unrecognized event type");
+            PM_DEV PM_THROW(std::invalid_argument("Unrecognized event type"));
     }
 }
 
@@ -313,11 +315,11 @@ GraphFillRegion *Mwpm::pair_and_shatter_subblossoms_and_extract_matches(GraphFil
         region->blossom_children.begin(), region->blossom_children.end(), [&subblossom](const RegionEdge &e) {
             return e.region == subblossom;
         });
-    size_t index = std::distance(region->blossom_children.begin(), iter);
-    size_t num_children = region->blossom_children.size();
+    PM_DEV size_t index = std::distance(region->blossom_children.begin(), iter);
+    PM_DEV size_t num_children = region->blossom_children.size();
     for (size_t i = 0; i < num_children - 1; i += 2) {
-        auto &re1 = region->blossom_children[(index + i + 1) % num_children];
-        auto &re2 = region->blossom_children[(index + i + 2) % num_children];
+        PM_DEV auto &re1 = region->blossom_children[(index + i + 1) % num_children];
+        PM_DEV auto &re2 = region->blossom_children[(index + i + 2) % num_children];
         re1.region->add_match(re2.region, re1.edge);
         res += shatter_blossom_and_extract_matches(re1.region);
     }
@@ -325,7 +327,7 @@ GraphFillRegion *Mwpm::pair_and_shatter_subblossoms_and_extract_matches(GraphFil
     return subblossom;
 }
 
-MatchingResult Mwpm::shatter_blossom_and_extract_matches(GraphFillRegion *region) {
+PM_DEV MatchingResult Mwpm::shatter_blossom_and_extract_matches(GraphFillRegion *region) {
     region->cleanup_shell_area();
 
     // First handle base cases (no subblossoms)
@@ -359,7 +361,7 @@ MatchingResult Mwpm::shatter_blossom_and_extract_matches(GraphFillRegion *region
 }
 
 GraphFillRegion *Mwpm::pair_and_shatter_subblossoms_and_extract_match_edges(
-    GraphFillRegion *region, std::vector<CompressedEdge> &match_edges) {
+    GraphFillRegion *region, PM_VECTOR_OF(CompressedEdge, pm::caps::MATCH_EDGES_PER_MWPM) &match_edges) {
     for (auto &r : region->blossom_children) {
         r.region->clear_blossom_parent_ignoring_wrapped_radius();
     }
@@ -371,11 +373,11 @@ GraphFillRegion *Mwpm::pair_and_shatter_subblossoms_and_extract_match_edges(
         region->blossom_children.begin(), region->blossom_children.end(), [&subblossom](const RegionEdge &e) {
             return e.region == subblossom;
         });
-    size_t index = std::distance(region->blossom_children.begin(), iter);
-    size_t num_children = region->blossom_children.size();
+    PM_DEV size_t index = std::distance(region->blossom_children.begin(), iter);
+    PM_DEV size_t num_children = region->blossom_children.size();
     for (size_t i = 0; i < num_children - 1; i += 2) {
-        auto &re1 = region->blossom_children[(index + i + 1) % num_children];
-        auto &re2 = region->blossom_children[(index + i + 2) % num_children];
+        PM_DEV auto &re1 = region->blossom_children[(index + i + 1) % num_children];
+        PM_DEV auto &re2 = region->blossom_children[(index + i + 2) % num_children];
         re1.region->add_match(re2.region, re1.edge);
         shatter_blossom_and_extract_match_edges(re1.region, match_edges);
     }
@@ -383,7 +385,7 @@ GraphFillRegion *Mwpm::pair_and_shatter_subblossoms_and_extract_match_edges(
     return subblossom;
 }
 
-void Mwpm::shatter_blossom_and_extract_match_edges(GraphFillRegion *region, std::vector<CompressedEdge> &match_edges) {
+PM_DEV void Mwpm::shatter_blossom_and_extract_match_edges(GraphFillRegion *region, PM_VECTOR_OF(CompressedEdge, pm::caps::MATCH_EDGES_PER_MWPM) &match_edges) {
     region->cleanup_shell_area();
 
     // First handle base cases (no subblossoms)
@@ -414,45 +416,45 @@ void Mwpm::shatter_blossom_and_extract_match_edges(GraphFillRegion *region, std:
     return;
 }
 
-void Mwpm::create_detection_event(DetectorNode *node) {
-    auto region = flooder.region_arena.alloc_default_constructed();
-    auto alt_tree_node = node_arena.alloc_unconstructed();
+PM_DEV void Mwpm::create_detection_event(DetectorNode *node) {
+    PM_DEV auto region = flooder.region_arena.alloc_default_constructed();
+    PM_DEV auto alt_tree_node = node_arena.alloc_unconstructed();
     new (alt_tree_node) AltTreeNode(region);
     region->alt_tree_node = alt_tree_node;
     flooder.do_region_created_at_empty_detector_node(*region, *node);
 }
 
-MatchingResult &MatchingResult::operator+=(const MatchingResult &rhs) {
+PM_DEV MatchingResult &MatchingResult::operator+=(const MatchingResult &rhs) {
     obs_mask ^= rhs.obs_mask;
     weight += rhs.weight;
     return *this;
 }
 
-MatchingResult MatchingResult::operator+(const MatchingResult &rhs) const {
+PM_DEV MatchingResult MatchingResult::operator+(const MatchingResult &rhs) const {
     MatchingResult copy = *this;
     copy += rhs;
     return copy;
 }
 
-MatchingResult::MatchingResult() : obs_mask(0), weight(0) {
+PM_DEV MatchingResult::MatchingResult() : obs_mask(0), weight(0) {
 }
 
-MatchingResult::MatchingResult(obs_int obs_mask, total_weight_int weight) : obs_mask(obs_mask), weight(weight) {
+PM_DEV MatchingResult::MatchingResult(obs_int obs_mask, total_weight_int weight) : obs_mask(obs_mask), weight(weight) {
 }
 
-bool MatchingResult::operator==(const MatchingResult &rhs) const {
+PM_DEV bool MatchingResult::operator==(const MatchingResult &rhs) const {
     return obs_mask == rhs.obs_mask && weight == rhs.weight;
 }
 
-bool MatchingResult::operator!=(const MatchingResult &rhs) const {
+PM_DEV bool MatchingResult::operator!=(const MatchingResult &rhs) const {
     return !(rhs == *this);
 }
 
-void Mwpm::verify_invariants() const {
+PM_DEV void Mwpm::verify_invariants() const {
 }
 
 void Mwpm::extract_paths_from_match_edges(
-    const std::vector<CompressedEdge> &match_edges, uint8_t *obs_begin_ptr, total_weight_int &weight) {
+    PM_DEV const PM_VECTOR_OF(CompressedEdge, pm::caps::MATCH_EDGES_PER_MWPM) &match_edges, uint8_t *obs_begin_ptr, total_weight_int &weight) {
     for (auto &edge : match_edges) {
         size_t loc_to_idx = edge.loc_to ? edge.loc_to - &flooder.graph.nodes[0] : SIZE_MAX;
         search_flooder.iter_edges_on_shortest_path_from_middle(
@@ -465,10 +467,10 @@ void Mwpm::extract_paths_from_match_edges(
     }
 }
 
-Mwpm::Mwpm() {
+PM_DEV Mwpm::Mwpm() {
 }
 
-void Mwpm::reset() {
+PM_DEV void Mwpm::reset() {
     for (auto &n : flooder.graph.nodes)
         n.reset();
     for (auto &m : search_flooder.graph.nodes)

@@ -1,0 +1,141 @@
+// teco_leaves_device.scpp — Stage 3: compile the sparse-blossom *leaf* layer
+// through tecocc only (no flooder/matcher/search/driver). Built to
+// pymatching_teco_leaves_device.out for CI and TecoLeaves gtests.
+
+#include <cstdio>
+#include <cstdint>
+#include <cstddef>
+
+#ifdef __TECOCC__
+// libstdc++ placement-new is __host__-only; provide a device overload for
+// in-kernel construction of heap-backed leaf objects (radix heap smoke).
+__device__ inline void* operator new(std::size_t, void* p) noexcept {
+    return p;
+}
+__device__ inline void operator delete(void*, void*) noexcept {}
+#endif
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+#include "pymatching/sparse_blossom/teco/teco_abi.h"
+
+#include "pymatching/sparse_blossom/ints.h"
+#include "pymatching/sparse_blossom/arena.h"
+#include "pymatching/sparse_blossom/tracker/cyclic.h"
+#include "pymatching/sparse_blossom/tracker/flood_check_event.cc"
+#include "pymatching/sparse_blossom/tracker/queued_event_tracker.h"
+#include "pymatching/sparse_blossom/tracker/radix_heap_queue.h"
+#include "pymatching/sparse_blossom/flooder_matcher_interop/varying.h"
+#include "pymatching/sparse_blossom/flooder_matcher_interop/compressed_edge.cc"
+#include "pymatching/sparse_blossom/flooder_matcher_interop/region_edge.cc"
+#include "pymatching/sparse_blossom/flooder_matcher_interop/mwpm_event.cc"
+
+namespace pm {
+namespace dev {
+__device__ ErrorState pm_dev_error_state{0, nullptr};
+}
+}
+
+using namespace sdaa;
+
+namespace pm {
+namespace teco {
+namespace leaves_smoke {
+
+PM_DEV uint64_t device_touch_leaves(pm::radix_heap_queue<false>& q, uint64_t salt) {
+    uint64_t acc = salt;
+
+    pm::cyclic<uint32_t> cy(1u);
+    acc ^= (uint64_t)(cy + pm::cyclic<uint32_t>{2u}).value;
+
+    acc ^= (uint64_t)sizeof(pm::Arena<uint32_t>);
+
+    pm::FloodCheckEvent fe(pm::cyclic_time_int{5});
+    acc ^= (uint64_t)fe.time.value ^ (uint64_t)fe.tentative_event_type;
+
+    pm::FloodCheckEvent popped = q.dequeue();
+    acc ^= (uint64_t)popped.time.value;
+
+    pm::QueuedEventTracker tr;
+    tr.clear();
+    acc ^= tr.has_desired_time ? 1u : 0u;
+
+    pm::Varying64 v = pm::Varying64::frozen(7);
+    acc ^= (uint64_t)v.y_intercept();
+
+    pm::CompressedEdge ce{};
+    ce.obs_mask = 3;
+    acc ^= (uint64_t)ce.obs_mask;
+    acc ^= (ce == ce) ? 13u : 0u;
+
+    pm::RegionEdge re{};
+    acc ^= (re == re) ? 17u : 0u;
+
+    pm::MwpmEvent ev{};
+    acc ^= (uint64_t)ev.event_type;
+    pm::MwpmEvent ev2 = pm::MwpmEvent::no_event();
+    acc ^= (ev2 == ev) ? 19u : 0u;
+
+    return acc;
+}
+
+}  // namespace leaves_smoke
+}  // namespace teco
+}  // namespace pm
+
+__global__ void pymatching_teco_leaves_init_radix_queue(pm::radix_heap_queue<false>* q) {
+    if (threadIdx != 0) {
+        return;
+    }
+    if (q == nullptr) {
+        return;
+    }
+    new (q) pm::radix_heap_queue<false>();
+}
+
+__global__ void pymatching_teco_leaves_smoke_kernel(
+    uint64_t* out, pm::radix_heap_queue<false>* q) {
+    if (threadIdx != 0) {
+        return;
+    }
+    if (out == nullptr || q == nullptr) {
+        return;
+    }
+    *out = pm::teco::leaves_smoke::device_touch_leaves(*q, 0xC0FFEEu);
+}
+
+int main() {
+    sdaaSetDevice(0);
+
+    pm::radix_heap_queue<false>* dev_q = nullptr;
+    if (sdaaMalloc((void**)&dev_q, sizeof(*dev_q)) != sdaaSuccess) {
+        std::printf("teco_leaves smoke: FAIL sdaaMalloc queue\n");
+        return 1;
+    }
+    pymatching_teco_leaves_init_radix_queue<<<1>>>(dev_q);
+    if (sdaaDeviceSynchronize() != sdaaSuccess) {
+        std::printf("teco_leaves smoke: FAIL init queue sync\n");
+        sdaaFree(dev_q);
+        return 1;
+    }
+
+    uint64_t* dev = nullptr;
+    uint64_t host = 0;
+    if (sdaaMalloc((void**)&dev, sizeof(host)) != sdaaSuccess) {
+        std::printf("teco_leaves smoke: FAIL sdaaMalloc result\n");
+        sdaaFree(dev_q);
+        return 1;
+    }
+    sdaaMemcpy(dev, &host, sizeof(host), sdaaMemcpyHostToDevice);
+    pymatching_teco_leaves_smoke_kernel<<<1>>>(dev, dev_q);
+    sdaaDeviceSynchronize();
+    sdaaMemcpy(&host, dev, sizeof(host), sdaaMemcpyDeviceToHost);
+    sdaaFree(dev);
+    sdaaFree(dev_q);
+
+    if (host == 0) {
+        std::printf("teco_leaves smoke: FAIL zero result\n");
+        return 1;
+    }
+    std::printf("teco_leaves smoke: PASS\n");
+    return 0;
+}

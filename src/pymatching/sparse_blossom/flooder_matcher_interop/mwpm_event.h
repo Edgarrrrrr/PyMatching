@@ -15,6 +15,8 @@
 #ifndef PYMATCHING_FILL_MATCH_MWPM_EVENT_H
 #define PYMATCHING_FILL_MATCH_MWPM_EVENT_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include "pymatching/sparse_blossom/flooder_matcher_interop/compressed_edge.h"
 #include "pymatching/sparse_blossom/flooder_matcher_interop/varying.h"
 
@@ -31,14 +33,18 @@ struct RegionHitRegionEventData {
     /// The path between the two regions, anchored to detection events in the regions.
     CompressedEdge edge;
 
-    inline RegionHitRegionEventData reversed() const {
+    PM_DEV inline RegionHitRegionEventData reversed() const {
         return {region2, region1, edge.reversed()};
     }
-    bool operator==(const RegionHitRegionEventData &rhs) const;
-    bool operator!=(const RegionHitRegionEventData &rhs) const;
-    std::string str() const;
+    PM_DEV bool operator==(const RegionHitRegionEventData &rhs) const;
+    PM_DEV bool operator!=(const RegionHitRegionEventData &rhs) const;
+#ifndef __TECOCC__
+    PM_DEV std::string str() const;
+#endif
 };
-std::ostream &operator<<(std::ostream &out, const RegionHitRegionEventData &dat);
+#ifndef __TECOCC__
+PM_DEV std::ostream &operator<<(std::ostream &out, const RegionHitRegionEventData &dat);
+#endif
 
 struct RegionHitBoundaryEventData {
     /// The growing region that hit the boundary.
@@ -46,11 +52,15 @@ struct RegionHitBoundaryEventData {
     /// The path from the region to the boundary, anchored to a detection event in the region.
     CompressedEdge edge;
 
-    bool operator==(const RegionHitBoundaryEventData &rhs) const;
-    bool operator!=(const RegionHitBoundaryEventData &rhs) const;
-    std::string str() const;
+    PM_DEV bool operator==(const RegionHitBoundaryEventData &rhs) const;
+    PM_DEV bool operator!=(const RegionHitBoundaryEventData &rhs) const;
+#ifndef __TECOCC__
+    PM_DEV std::string str() const;
+#endif
 };
-std::ostream &operator<<(std::ostream &out, const RegionHitBoundaryEventData &ev);
+#ifndef __TECOCC__
+PM_DEV std::ostream &operator<<(std::ostream &out, const RegionHitBoundaryEventData &ev);
+#endif
 
 struct BlossomShatterEventData {
     /// The shrinking blossom region that has become empty and needs to be destroyed.
@@ -60,11 +70,15 @@ struct BlossomShatterEventData {
     /// The blossom child that is linked to the alternating tree child of the blossom.
     GraphFillRegion *in_child_region;
 
-    bool operator==(const BlossomShatterEventData &rhs) const;
-    bool operator!=(const BlossomShatterEventData &rhs) const;
-    std::string str() const;
+    PM_DEV bool operator==(const BlossomShatterEventData &rhs) const;
+    PM_DEV bool operator!=(const BlossomShatterEventData &rhs) const;
+#ifndef __TECOCC__
+    PM_DEV std::string str() const;
+#endif
 };
-std::ostream &operator<<(std::ostream &out, const BlossomShatterEventData &ev);
+#ifndef __TECOCC__
+PM_DEV std::ostream &operator<<(std::ostream &out, const BlossomShatterEventData &ev);
+#endif
 
 enum MwpmEventType : uint8_t { NO_EVENT, REGION_HIT_REGION, REGION_HIT_BOUNDARY, BLOSSOM_SHATTER };
 
@@ -86,19 +100,23 @@ struct MwpmEvent {
     /// Indicates the type of notification being sent to the mwpm algorithm.
     MwpmEventType event_type;
 
-    MwpmEvent();
-    MwpmEvent(RegionHitRegionEventData region_hit_region_event_data);      // NOLINT(google-explicit-constructor)
-    MwpmEvent(RegionHitBoundaryEventData region_hit_boundary_event_data);  // NOLINT(google-explicit-constructor)
-    MwpmEvent(BlossomShatterEventData blossom_shatter_event_data);         // NOLINT(google-explicit-constructor)
-    inline static MwpmEvent no_event() {
+    PM_DEV MwpmEvent();
+    PM_DEV MwpmEvent(RegionHitRegionEventData region_hit_region_event_data);      // NOLINT(google-explicit-constructor)
+    PM_DEV MwpmEvent(RegionHitBoundaryEventData region_hit_boundary_event_data);  // NOLINT(google-explicit-constructor)
+    PM_DEV MwpmEvent(BlossomShatterEventData blossom_shatter_event_data);         // NOLINT(google-explicit-constructor)
+    PM_DEV inline static MwpmEvent no_event() {
         return {};
     }
 
-    bool operator==(const MwpmEvent &rhs) const;
-    bool operator!=(const MwpmEvent &rhs) const;
-    std::string str() const;
+    PM_DEV bool operator==(const MwpmEvent &rhs) const;
+    PM_DEV bool operator!=(const MwpmEvent &rhs) const;
+#ifndef __TECOCC__
+    PM_DEV std::string str() const;
+#endif
 };
-std::ostream &operator<<(std::ostream &out, const MwpmEvent &ev);
+#ifndef __TECOCC__
+PM_DEV std::ostream &operator<<(std::ostream &out, const MwpmEvent &ev);
+#endif
 
 }  // namespace pm
 

@@ -15,36 +15,38 @@
 #ifndef PYMATCHING2_MWPM_DECODING_H
 #define PYMATCHING2_MWPM_DECODING_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include "pymatching/sparse_blossom/matcher/mwpm.h"
 #include "stim.h"
 
 namespace pm {
 
 struct ExtendedMatchingResult {
-    std::vector<uint8_t> obs_crossed;
+    PM_DEV PM_VECTOR_OF(uint8_t, pm::caps::DETECTIONS_PER_SHOT) obs_crossed;
     total_weight_int weight;
-    ExtendedMatchingResult();
-    explicit ExtendedMatchingResult(size_t num_observables);
+    PM_DEV ExtendedMatchingResult();
+    PM_DEV explicit ExtendedMatchingResult(size_t num_observables);
 
-    bool operator==(const ExtendedMatchingResult& rhs) const;
+    PM_DEV bool operator==(const ExtendedMatchingResult& rhs) const;
 
-    bool operator!=(const ExtendedMatchingResult& rhs) const;
+    PM_DEV bool operator!=(const ExtendedMatchingResult& rhs) const;
 
-    ExtendedMatchingResult(std::vector<uint8_t> obs_crossed, total_weight_int weight);
+    PM_DEV ExtendedMatchingResult(PM_VECTOR_OF(uint8_t, pm::caps::DETECTIONS_PER_SHOT) obs_crossed, total_weight_int weight);
 
-    void reset();
+    PM_DEV void reset();
 
-    ExtendedMatchingResult& operator+=(const ExtendedMatchingResult& rhs);
-    ExtendedMatchingResult operator+(const ExtendedMatchingResult& rhs) const;
+    PM_DEV ExtendedMatchingResult& operator+=(const ExtendedMatchingResult& rhs);
+    PM_DEV ExtendedMatchingResult operator+(const ExtendedMatchingResult& rhs) const;
 };
 
-inline void ExtendedMatchingResult::reset() {
-    std::fill(obs_crossed.begin(), obs_crossed.end(), 0);
+PM_DEV inline void ExtendedMatchingResult::reset() {
+    PM_DEV std::fill(obs_crossed.begin(), obs_crossed.end(), 0);
     weight = 0;
 }
 
-void fill_bit_vector_from_obs_mask(pm::obs_int obs_mask, uint8_t* obs_begin_ptr, size_t num_observables);
-obs_int bit_vector_to_obs_mask(const std::vector<uint8_t>& bit_vector);
+PM_DEV void fill_bit_vector_from_obs_mask(pm::obs_int obs_mask, uint8_t* obs_begin_ptr, size_t num_observables);
+PM_DEV obs_int bit_vector_to_obs_mask(const PM_VECTOR_OF(uint8_t, pm::caps::DETECTIONS_PER_SHOT)& bit_vector);
 
 Mwpm detector_error_model_to_mwpm(
     const stim::DetectorErrorModel& detector_error_model,
@@ -53,7 +55,7 @@ Mwpm detector_error_model_to_mwpm(
     bool enable_correlations = false);
 
 MatchingResult decode_detection_events_for_up_to_64_observables(
-    pm::Mwpm& mwpm, const std::vector<uint64_t>& detection_events, bool edge_correlations);
+    PM_DEV pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events, bool edge_correlations);
 
 /// Used to decode detection events for an existing Mwpm object `mwpm', and a vector of
 /// detection event indices `detection_events'. The predicted observables are XOR-ed into an
@@ -62,7 +64,7 @@ MatchingResult decode_detection_events_for_up_to_64_observables(
 /// The weight of the MWPM solution is added to the `weight' argument.
 void decode_detection_events(
     pm::Mwpm& mwpm,
-    const std::vector<uint64_t>& detection_events,
+    const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events,
     uint8_t* obs_begin_ptr,
     pm::total_weight_int& weight,
     bool edge_correlations);
@@ -70,17 +72,17 @@ void decode_detection_events(
 /// Decode detection events using a Mwpm object and vector of detection event indices
 /// Returns the compressed edges in the matching: the pairs of detection events that are
 /// matched to each other via paths.
-void decode_detection_events_to_match_edges(pm::Mwpm& mwpm, const std::vector<uint64_t>& detection_events);
+PM_DEV void decode_detection_events_to_match_edges(pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events);
 
 /// Decode detection events using a Mwpm object and vector of detection event indices.
 /// Returns the edges in the matching: these are pairs of *detectors* forming *edges* in the
 /// matching solution (rather than pairs of detection *events* matched via *paths* as returned
 /// instead by `decode_detection_events_to_match_edges`).
 void decode_detection_events_to_edges(
-    pm::Mwpm& mwpm, const std::vector<uint64_t>& detection_events, std::vector<int64_t>& edges);
+    PM_DEV pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events, PM_VECTOR_OF(int64_t, pm::caps::DETECTIONS_PER_SHOT)& edges);
 
 void decode_detection_events_to_edges_with_edge_correlations(
-    pm::Mwpm& mwpm, const std::vector<uint64_t>& detection_events, std::vector<int64_t>& edges);
+    PM_DEV pm::Mwpm& mwpm, const PM_VECTOR_OF(uint64_t, pm::caps::DETECTIONS_PER_SHOT)& detection_events, PM_VECTOR_OF(int64_t, pm::caps::DETECTIONS_PER_SHOT)& edges);
 
 }  // namespace pm
 

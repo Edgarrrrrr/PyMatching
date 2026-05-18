@@ -15,6 +15,8 @@
 #ifndef PYMATCHING_FILL_MATCH_QUEUED_EVENT_TRACKER_H
 #define PYMATCHING_FILL_MATCH_QUEUED_EVENT_TRACKER_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include "pymatching/sparse_blossom/tracker/radix_heap_queue.h"
 
 namespace pm {
@@ -32,8 +34,10 @@ struct QueuedEventTracker {
     bool has_desired_time{false};
     bool has_queued_time{false};
 
+    PM_DEV QueuedEventTracker() = default;
+
     /// Resets the tracker to its initial idle state.
-    void clear() {
+    PM_DEV void clear() {
         desired_time = cyclic_time_int{0};
         queued_time = cyclic_time_int{0};
         has_desired_time = {false};
@@ -43,7 +47,7 @@ struct QueuedEventTracker {
     /// Tells the tracker a desired look-at-me event. The tracker will handle inserting an event
     /// into the event queue, if necessary.
     template <bool use_validation>
-    inline void set_desired_event(FloodCheckEvent ev, radix_heap_queue<use_validation> &queue) {
+    PM_DEV inline void set_desired_event(FloodCheckEvent ev, radix_heap_queue<use_validation> &queue) {
         has_desired_time = true;
         desired_time = ev.time;
         if (!has_queued_time || queued_time > ev.time) {
@@ -54,7 +58,7 @@ struct QueuedEventTracker {
     }
 
     /// Indicates that it's no longer necessary to look at the object at a later time.
-    inline void set_no_desired_event() {
+    PM_DEV inline void set_no_desired_event() {
         has_desired_time = false;
     }
 
@@ -64,7 +68,7 @@ struct QueuedEventTracker {
     /// returning true means keep. This method also handles requeueing another look-at-me event
     /// if doing so was deferred while the earlier event was in the queue.
     template <bool use_validation>
-    inline bool dequeue_decision(FloodCheckEvent ev, radix_heap_queue<use_validation> &queue) {
+    PM_DEV inline bool dequeue_decision(FloodCheckEvent ev, radix_heap_queue<use_validation> &queue) {
         // Only the most recent event this tracker put into the queue is valid. Older events
         // are forgotten and must not be processed, because otherwise an event storm can be
         // created as stale events trigger redundant enqueues.

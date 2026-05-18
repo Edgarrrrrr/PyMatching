@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+
 #include "pymatching/sparse_blossom/flooder/graph.h"
 
 #include <cassert>
@@ -28,15 +30,15 @@ void MatchingGraph::add_edge(
     size_t u,
     size_t v,
     signed_weight_int weight,
-    const std::vector<size_t>& observables,
-    const std::vector<ImpliedWeightUnconverted>& implied_weights_for_other_edges) {
-    size_t larger_node = std::max(u, v);
+    const PM_VECTOR_OF(size_t, pm::caps::NODES_PER_GRAPH)& observables,
+    PM_DEV const PM_VECTOR_OF(ImpliedWeightUnconverted, pm::caps::NODES_PER_GRAPH)& implied_weights_for_other_edges) {
+    PM_DEV size_t larger_node = std::max(u, v);
     if (larger_node + 1 > nodes.size()) {
-        throw std::invalid_argument(
+        PM_THROW(std::invalid_argument(
             "Node " + std::to_string(larger_node) +
             " exceeds number of nodes "
             "in graph (" +
-            std::to_string(num_nodes) + ")");
+            std::to_string(num_nodes) + ")"));
     }
 
     if (weight < 0) {
@@ -77,14 +79,14 @@ void MatchingGraph::add_edge(
 void MatchingGraph::add_boundary_edge(
     size_t u,
     signed_weight_int weight,
-    const std::vector<size_t>& observables,
-    const std::vector<ImpliedWeightUnconverted>& implied_weights_for_other_edges) {
+    const PM_VECTOR_OF(size_t, pm::caps::NODES_PER_GRAPH)& observables,
+    PM_DEV const PM_VECTOR_OF(ImpliedWeightUnconverted, pm::caps::NODES_PER_GRAPH)& implied_weights_for_other_edges) {
     if (u >= nodes.size()) {
-        throw std::invalid_argument(
+        PM_THROW(std::invalid_argument(
             "Node " + std::to_string(u) +
             " exceeds number of nodes "
             "in graph (" +
-            std::to_string(num_nodes) + ")");
+            std::to_string(num_nodes) + ")"));
     }
 
     pm::obs_int obs_mask = 0;
@@ -101,7 +103,7 @@ void MatchingGraph::add_boundary_edge(
 
     auto& n = nodes[u];
     if (!n.neighbors.empty() && n.neighbors[0] == nullptr) {
-        throw std::invalid_argument("Max one boundary edge.");
+        PM_THROW(std::invalid_argument("Max one boundary edge."));
     }
     n.neighbors.insert(n.neighbors.begin(), 1, nullptr);
     n.neighbor_weights.insert(n.neighbor_weights.begin(), 1, std::abs(weight));
@@ -138,10 +140,10 @@ MatchingGraph::MatchingGraph(MatchingGraph&& graph) noexcept
       loaded_from_dem_without_correlations(graph.loaded_from_dem_without_correlations) {
 }
 
-MatchingGraph::MatchingGraph() : negative_weight_sum(0), num_nodes(0), num_observables(0), normalising_constant(0) {
+PM_DEV MatchingGraph::MatchingGraph() : negative_weight_sum(0), num_nodes(0), num_observables(0), normalising_constant(0) {
 }
 
-void MatchingGraph::update_negative_weight_observables(const std::vector<size_t>& observables) {
+PM_DEV void MatchingGraph::update_negative_weight_observables(const PM_VECTOR_OF(size_t, pm::caps::NODES_PER_GRAPH)& observables) {
     for (auto& obs : observables) {
         auto it = negative_weight_observables_set.find(obs);
         if (it == negative_weight_observables_set.end()) {
@@ -152,8 +154,8 @@ void MatchingGraph::update_negative_weight_observables(const std::vector<size_t>
     }
 }
 
-void MatchingGraph::update_negative_weight_detection_events(size_t node_id) {
-    auto it = negative_weight_detection_events_set.find(node_id);
+PM_DEV void MatchingGraph::update_negative_weight_detection_events(size_t node_id) {
+    PM_DEV auto it = negative_weight_detection_events_set.find(node_id);
     if (it == negative_weight_detection_events_set.end()) {
         negative_weight_detection_events_set.insert(node_id);
     } else {
@@ -164,7 +166,7 @@ void MatchingGraph::update_negative_weight_detection_events(size_t node_id) {
 namespace {
 
 ImpliedWeight convert_rule(
-    std::vector<DetectorNode>& nodes, const ImpliedWeightUnconverted& rule, const double normalising_constant) {
+    PM_DEV PM_VECTOR_OF(DetectorNode, pm::caps::NODES_PER_GRAPH)& nodes, const ImpliedWeightUnconverted& rule, const double normalising_constant) {
     const size_t& i = rule.node1;
     const size_t& j = rule.node2;
     weight_int* weight_pointer_i =
@@ -183,9 +185,9 @@ ImpliedWeight convert_rule(
 
 }  // namespace
 
-void MatchingGraph::convert_implied_weights(double normalising_constant) {
+PM_DEV void MatchingGraph::convert_implied_weights(double normalising_constant) {
     for (size_t u = 0; u < nodes.size(); u++) {
-        const std::vector<std::vector<ImpliedWeightUnconverted>>& rules_for_node =
+        const PM_VECTOR_OF(std::vector<ImpliedWeightUnconverted>, pm::caps::NODES_PER_GRAPH)& rules_for_node =
             edges_to_implied_weights_unconverted[u];
         for (size_t v = 0; v < nodes[u].neighbors.size(); v++) {
             for (const auto& rule : rules_for_node[v]) {
@@ -198,18 +200,18 @@ void MatchingGraph::convert_implied_weights(double normalising_constant) {
 
 // Reweight assuming an error has occurred on a single edge u, v. When v == -1, assumes an edge from
 // u to the boundary.
-void MatchingGraph::reweight_for_edge(const int64_t& u, const int64_t& v) {
-    size_t z = nodes[u].index_of_neighbor(v == -1 ? nullptr : &nodes[v]);
+PM_DEV void MatchingGraph::reweight_for_edge(const int64_t& u, const int64_t& v) {
+    PM_DEV size_t z = nodes[u].index_of_neighbor(v == -1 ? nullptr : &nodes[v]);
     reweight(nodes[u].neighbor_implied_weights[z]);
 }
 
-void MatchingGraph::reweight_for_edges(const std::vector<int64_t>& edges) {
+PM_DEV void MatchingGraph::reweight_for_edges(const PM_VECTOR_OF(int64_t, pm::caps::NODES_PER_GRAPH)& edges) {
     if (loaded_from_dem_without_correlations) {
-        throw std::invalid_argument(
+        PM_THROW(std::invalid_argument(
             "Attempting to decode with `enable_correlations=True`, however the decoder has "
             "not been configured to decode using correlations. Ensure that you also set "
             "`enable_correlations=True` when loading the stim circuit or detector error model. "
-            "For example: `matching = pymatching.Matching.from_detector_error_model(dem, enable_correlations=True)`");
+            "For example: `matching = pymatching.Matching.from_detector_error_model(dem, enable_correlations=True)`"));
     }
     for (size_t i = 0; i < edges.size() >> 1; ++i) {
         int64_t u = edges[2 * i];
@@ -218,7 +220,7 @@ void MatchingGraph::reweight_for_edges(const std::vector<int64_t>& edges) {
     }
 }
 
-void MatchingGraph::undo_reweights() {
+PM_DEV void MatchingGraph::undo_reweights() {
     // We iterate backward over the previous weights, since some edges
     // may have been reweighted more than once. Alternatively,
     // we could iterate forward and only undo a reweight if the

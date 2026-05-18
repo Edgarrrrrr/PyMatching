@@ -15,6 +15,8 @@
 #ifndef PYMATCHING2_SEARCH_DETECTOR_NODE_H
 #define PYMATCHING2_SEARCH_DETECTOR_NODE_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
 #include "pymatching/sparse_blossom/driver/implied_weights.h"
 #include "pymatching/sparse_blossom/tracker/queued_event_tracker.h"
 
@@ -25,7 +27,7 @@ const uint8_t WEIGHT_SIGN = 2;
 
 class SearchDetectorNode {
    public:
-    SearchDetectorNode() : reached_from_source(nullptr), index_of_predecessor(SIZE_MAX), distance_from_source(0) {
+    PM_DEV SearchDetectorNode() : reached_from_source(nullptr), index_of_predecessor(SIZE_MAX), distance_from_source(0) {
     }
 
     /// The SearchDetectorNode that this node was reached from in the Dijkstra search
@@ -42,17 +44,17 @@ class SearchDetectorNode {
     QueuedEventTracker node_event_tracker;
 
     /// == Permanent fields used to define the structure of the graph. ==
-    std::vector<SearchDetectorNode *> neighbors;  /// The node's neighbors.
-    std::vector<weight_int> neighbor_weights;     /// Distance crossed by the edge to each neighbor.
-    std::vector<std::vector<size_t>>
+    PM_DEV PM_VECTOR_OF(SearchDetectorNode *, pm::caps::SEARCH_NEIGHBORS_PER_NODE) neighbors;  /// The node's neighbors.
+    PM_DEV PM_VECTOR_OF(weight_int, pm::caps::SEARCH_NEIGHBORS_PER_NODE) neighbor_weights;     /// Distance crossed by the edge to each neighbor.
+    PM_VECTOR_OF(std::vector<size_t>, pm::caps::SEARCH_NEIGHBORS_PER_NODE)
         neighbor_observable_indices;        /// Indices of observables crossed by the edge to each neighbor.
-    std::vector<uint8_t> neighbor_markers;  /// Used to mark edges as "seen" when decoding to an edge list.
+    PM_DEV PM_VECTOR_OF(uint8_t, pm::caps::SEARCH_NEIGHBORS_PER_NODE) neighbor_markers;  /// Used to mark edges as "seen" when decoding to an edge list.
 
-    std::vector<std::vector<ImpliedWeight>> neighbor_implied_weights;
+    PM_DEV PM_VECTOR_OF(std::vector<ImpliedWeight>, pm::caps::SEARCH_NEIGHBORS_PER_NODE) neighbor_implied_weights;
 
-    size_t index_of_neighbor(SearchDetectorNode *target) const;
+    PM_DEV size_t index_of_neighbor(SearchDetectorNode *target) const;
 
-    void reset();
+    PM_DEV void reset();
 };
 
 }  // namespace pm

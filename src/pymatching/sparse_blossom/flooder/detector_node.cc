@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+
 #include "pymatching/sparse_blossom/flooder/detector_node.h"
 
 #include <optional>
@@ -20,7 +22,7 @@
 
 namespace pm {
 
-int32_t DetectorNode::compute_wrapped_radius() const {
+PM_DEV int32_t DetectorNode::compute_wrapped_radius() const {
     if (reached_from_source == nullptr) {
         return 0;
     }
@@ -33,7 +35,7 @@ int32_t DetectorNode::compute_wrapped_radius() const {
     return total - radius_of_arrival;
 }
 
-void DetectorNode::reset() {
+PM_DEV void DetectorNode::reset() {
     observables_crossed_from_source = 0;
     reached_from_source = nullptr;
     radius_of_arrival = 0;
@@ -43,13 +45,13 @@ void DetectorNode::reset() {
     node_event_tracker.clear();
 }
 
-size_t DetectorNode::index_of_neighbor(DetectorNode *target) const {
+PM_DEV size_t DetectorNode::index_of_neighbor(DetectorNode *target) const {
     for (size_t k = 0; k < neighbors.size(); k++) {
         if (neighbors[k] == target) {
             return k;
         }
     }
-    throw std::invalid_argument("Failed to find neighbor.");
+    PM_DEV PM_THROW(std::invalid_argument("Failed to find neighbor."));
 }
 
 GraphFillRegion *DetectorNode::heir_region_on_shatter() const {
@@ -98,16 +100,16 @@ cumulative_time_int DetectorNode::compute_local_radius_at_time_bounded_by_region
     return container_radius - radius_of_arrival;
 }
 
-std::optional<float> DetectorNode::compute_stitch_radius_at_time_bounded_by_region_towards_neighbor(
+PM_OPTIONAL(float) DetectorNode::compute_stitch_radius_at_time_bounded_by_region_towards_neighbor(
     cumulative_time_int time, const GraphFillRegion &bounding_region, size_t neighbor_index) const {
     DetectorNode *neighbor = neighbors[neighbor_index];
     cumulative_time_int max_w = neighbor_weights[neighbor_index];
-    auto r1 = compute_local_radius_at_time_bounded_by_region(time, bounding_region);
+    PM_DEV auto r1 = compute_local_radius_at_time_bounded_by_region(time, bounding_region);
     if (neighbor == nullptr) {
         return (weight_int)std::min(max_w, r1);
     }
 
-    auto r2 = neighbor->compute_local_radius_at_time_bounded_by_region(time, bounding_region);
+    PM_DEV auto r2 = neighbor->compute_local_radius_at_time_bounded_by_region(time, bounding_region);
 
     // If the nodes at either side of the edge have regions that aren't linked according to the
     // state the mwpm, then the transition must be happening exactly at the local radius.

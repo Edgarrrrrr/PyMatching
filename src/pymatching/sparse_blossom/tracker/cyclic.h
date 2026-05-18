@@ -15,15 +15,21 @@
 #ifndef PYMATCHING2_CYCLIC_H
 #define PYMATCHING2_CYCLIC_H
 
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+#ifndef __TECOCC__
 #include <sstream>
+#endif
 
 namespace pm {
 
 template <typename T, class = typename std::enable_if<std::is_unsigned<T>::value>::type>
 struct cyclic;
 
+#ifndef __TECOCC__
 template <typename T>
-std::ostream &operator<<(std::ostream &out, const cyclic<T> &c);
+PM_DEV std::ostream &operator<<(std::ostream &out, const cyclic<T> &c);
+#endif
 
 /// Helper class for performing comparisons on cyclic spaces.
 ///
@@ -32,72 +38,72 @@ std::ostream &operator<<(std::ostream &out, const cyclic<T> &c);
 template <typename T, class>
 struct cyclic {
     T value;
-    static constexpr T HALF = (T)(((T)-1 >> 1) + (T)1);
+    PM_DEV static constexpr T HALF = (T)(((T)-1 >> 1) + (T)1);
 
     cyclic() : value(0) {
     }
 
     template <typename O, class = typename std::enable_if<std::is_integral<O>::value>::type>
-    explicit cyclic(O value) : value((T)value) {
+    PM_DEV explicit cyclic(O value) : value((T)value) {
     }
 
-    inline cyclic<T> operator+(cyclic<T> other) const {
+    PM_DEV inline cyclic<T> operator+(cyclic<T> other) const {
         return cyclic<T>{(T)(value + other.value)};
     }
-    inline cyclic<T> operator-(cyclic<T> other) const {
+    PM_DEV inline cyclic<T> operator-(cyclic<T> other) const {
         return cyclic<T>{(T)(value - other.value)};
     }
-    inline cyclic<T> operator++() {
+    PM_DEV inline cyclic<T> operator++() {
         return cyclic<T>(++value);
     }
-    inline const cyclic<T> operator++(int) {
+    PM_DEV inline const cyclic<T> operator++(int) {
         return cyclic<T>(value++);
     }
-    inline cyclic<T> operator--() {
+    PM_DEV inline cyclic<T> operator--() {
         return cyclic<T>(--value);
     }
-    inline const cyclic<T> operator--(int) {
+    PM_DEV inline const cyclic<T> operator--(int) {
         return cyclic<T>(value--);
     }
 
     template <typename O, class = typename std::enable_if<std::is_integral<O>::value>::type>
-    inline cyclic<T> &operator+=(O other) {
+    PM_DEV inline cyclic<T> &operator+=(O other) {
         value += other;
         return *this;
     }
     template <typename O, class = typename std::enable_if<std::is_integral<O>::value>::type>
-    inline cyclic<T> &operator-=(O other) {
+    PM_DEV inline cyclic<T> &operator-=(O other) {
         value -= other;
         return *this;
     }
 
-    inline bool operator<=(cyclic<T> other) const {
+    PM_DEV inline bool operator<=(cyclic<T> other) const {
         return (T)(other.value - value) < HALF;
     }
-    inline bool operator>=(cyclic<T> other) const {
+    PM_DEV inline bool operator>=(cyclic<T> other) const {
         return (T)(value - other.value) < HALF;
     }
-    inline bool operator<(cyclic<T> other) const {
+    PM_DEV inline bool operator<(cyclic<T> other) const {
         return (T)(other.value - value - 1) < (T)(HALF - 1);
     }
-    inline bool operator>(cyclic<T> other) const {
+    PM_DEV inline bool operator>(cyclic<T> other) const {
         return (T)(value - other.value - 1) < HALF - 1;
     }
-    inline bool operator==(cyclic<T> other) const {
+    PM_DEV inline bool operator==(cyclic<T> other) const {
         return value == other.value;
     }
-    inline bool operator!=(cyclic<T> other) const {
+    PM_DEV inline bool operator!=(cyclic<T> other) const {
         return value != other.value;
     }
-    inline bool operator==(T other) const {
+    PM_DEV inline bool operator==(T other) const {
         return value == other;
     }
-    inline bool operator!=(T other) const {
+    PM_DEV inline bool operator!=(T other) const {
         return value != other;
     }
 
     template <typename O, class = typename std::enable_if<std::is_integral<O>::value>::type>
-    inline O widen_from_nearby_reference(O reference) const {
+    PM_DEV inline O widen_from_nearby_reference(O reference) const {
         cyclic<T> cyclic_reference((T)reference);
         O result = reference;
         result += (O)(T)(value - cyclic_reference.value);
@@ -108,18 +114,22 @@ struct cyclic {
         return result;
     }
 
-    std::string str() const {
-        std::stringstream ss;
+#ifndef __TECOCC__
+    PM_DEV std::string str() const {
+        PM_STRINGSTREAM ss;
         ss << *this;
         return ss.str();
     }
+#endif
 };
 
+#ifndef __TECOCC__
 template <typename T>
-std::ostream &operator<<(std::ostream &out, const cyclic<T> &c) {
+PM_DEV std::ostream &operator<<(std::ostream &out, const cyclic<T> &c) {
     out << c.value;
     return out;
 }
+#endif
 
 }  // namespace pm
 

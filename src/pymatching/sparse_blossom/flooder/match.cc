@@ -12,12 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+
 #include "pymatching/sparse_blossom/flooder/match.h"
 
-bool pm::Match::operator==(const pm::Match &rhs) const {
+PM_DEV bool pm::Match::operator==(const pm::Match &rhs) const {
     return region == rhs.region && edge == rhs.edge;
 }
 
-bool pm::Match::operator!=(const pm::Match &rhs) const {
+PM_DEV bool pm::Match::operator!=(const pm::Match &rhs) const {
     return !(rhs == *this);
 }

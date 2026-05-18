@@ -1,0 +1,120 @@
+// Host-side runtime helper compiled by tecocc.
+//
+// This translation unit owns the SDAA runtime calls (sdaaMalloc / sdaaMemcpy
+// / kernel launch / sdaaDeviceSynchronize / sdaaFree). It exposes a single
+// extern "C" function `pymatching_teco_decode_host` that the host adapter
+// (compiled by ordinary g++/clang) calls. Everything device-side -- the
+// __global__ kernel itself and the __device__ helpers it calls -- is
+// included from teco_decode_kernel.scpp so the `<<<>>>` launch syntax sees
+// the kernel symbol in the same tecocc TU.
+
+#include <cstdint>
+
+#include "pymatching/sparse_blossom/teco/teco_abi.h"
+#include "pymatching/sparse_blossom/teco/teco_runtime_api.h"
+
+// Pull in the kernel definition. We rename main() out of the way so this TU
+// (which is linked into a library, not a standalone executable) doesn't
+// introduce a second `main`.
+#define main pymatching_teco_decode_kernel_unused_main
+#include "pymatching/sparse_blossom/teco/kernels/teco_decode_kernel.scpp"
+#undef main
+
+using namespace sdaa;
+
+namespace {
+
+template <typename T>
+bool copy_to_device(const T* host, uint64_t count, T** device) {
+    *device = nullptr;
+    if (count == 0) {
+        return true;
+    }
+    if (host == nullptr) {
+        return false;
+    }
+    if (sdaaMalloc((void**)device, count * sizeof(T)) != sdaaSuccess) {
+        return false;
+    }
+    if (sdaaMemcpy(*device, host, count * sizeof(T), sdaaMemcpyHostToDevice) != sdaaSuccess) {
+        return false;
+    }
+    return true;
+}
+
+void safe_free(void* device) {
+    if (device != nullptr) {
+        sdaaFree(device);
+    }
+}
+
+}  // namespace
+
+extern "C" uint32_t pymatching_teco_decode_host(
+    const pm::teco::TecoGraphHeader* graph,
+    const uint64_t* node_offsets,
+    const pm::teco::TecoFlatEdge* edges,
+    const uint64_t* detection_events,
+    uint64_t num_detection_events,
+    pm::teco::TecoKernelResult* result) {
+    if (graph == nullptr || result == nullptr || node_offsets == nullptr) {
+        if (result != nullptr) {
+            result->status = static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+            result->obs_mask = 0;
+            result->weight = 0;
+        }
+        return static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+    }
+
+    sdaaSetDevice(0);
+
+    pm::teco::TecoGraphHeader* dev_graph = nullptr;
+    uint64_t* dev_node_offsets = nullptr;
+    pm::teco::TecoFlatEdge* dev_edges = nullptr;
+    uint64_t* dev_detection_events = nullptr;
+    pm::teco::TecoKernelResult* dev_result = nullptr;
+
+    uint32_t status = static_cast<uint32_t>(pm::teco::TecoStatus::SUCCESS);
+
+    if (sdaaMalloc((void**)&dev_graph, sizeof(pm::teco::TecoGraphHeader)) != sdaaSuccess ||
+        sdaaMemcpy(dev_graph, graph, sizeof(pm::teco::TecoGraphHeader), sdaaMemcpyHostToDevice) != sdaaSuccess ||
+        sdaaMalloc((void**)&dev_result, sizeof(pm::teco::TecoKernelResult)) != sdaaSuccess) {
+        status = static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+    }
+
+    if (status == static_cast<uint32_t>(pm::teco::TecoStatus::SUCCESS)) {
+        if (!copy_to_device(node_offsets, graph->num_nodes + 1, &dev_node_offsets) ||
+            !copy_to_device(edges, graph->num_edges, &dev_edges) ||
+            !copy_to_device(detection_events, num_detection_events, &dev_detection_events)) {
+            status = static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+        }
+    }
+
+    if (status == static_cast<uint32_t>(pm::teco::TecoStatus::SUCCESS)) {
+        pymatching_teco_decode_kernel<<<1>>>(
+            dev_graph,
+            dev_node_offsets,
+            dev_edges,
+            dev_detection_events,
+            num_detection_events,
+            dev_result);
+        sdaaDeviceSynchronize();
+        if (sdaaMemcpy(result, dev_result, sizeof(pm::teco::TecoKernelResult), sdaaMemcpyDeviceToHost) !=
+            sdaaSuccess) {
+            status = static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+        } else {
+            status = result->status;
+        }
+    } else {
+        result->status = status;
+        result->obs_mask = 0;
+        result->weight = 0;
+    }
+
+    safe_free(dev_detection_events);
+    safe_free(dev_edges);
+    safe_free(dev_node_offsets);
+    safe_free(dev_result);
+    safe_free(dev_graph);
+    return status;
+}

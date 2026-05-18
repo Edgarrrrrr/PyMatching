@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+
 #include "pymatching/sparse_blossom/matcher/alternating_tree.h"
 
 #include <algorithm>
@@ -22,27 +24,27 @@
 
 using namespace pm;
 
-AltTreeEdge::AltTreeEdge() : alt_tree_node(nullptr), edge{nullptr, nullptr, 0} {
+PM_DEV AltTreeEdge::AltTreeEdge() : alt_tree_node(nullptr), edge{nullptr, nullptr, 0} {
 }
 
 AltTreeEdge::AltTreeEdge(AltTreeNode *alt_tree_node, const CompressedEdge &edge)
     : alt_tree_node(alt_tree_node), edge(edge) {
 }
 
-bool AltTreeEdge::operator==(const AltTreeEdge &rhs) const {
+PM_DEV bool AltTreeEdge::operator==(const AltTreeEdge &rhs) const {
     return edge == rhs.edge;
 }
 
-bool AltTreeEdge::operator!=(const AltTreeEdge &rhs) const {
+PM_DEV bool AltTreeEdge::operator!=(const AltTreeEdge &rhs) const {
     return !(rhs == *this);
 }
 
-void AltTreeNode::add_child(const AltTreeEdge &child) {
+PM_DEV void AltTreeNode::add_child(const AltTreeEdge &child) {
     children.push_back(child);
     child.alt_tree_node->parent = {this, child.edge.reversed()};
 }
 
-AltTreeNode::AltTreeNode() : inner_region(nullptr), outer_region(nullptr), visited(false) {
+PM_DEV AltTreeNode::AltTreeNode() : inner_region(nullptr), outer_region(nullptr), visited(false) {
 }
 
 AltTreeNode::AltTreeNode(
@@ -50,7 +52,7 @@ AltTreeNode::AltTreeNode(
     GraphFillRegion *outer_region,
     const CompressedEdge &inner_to_outer_edge,
     const AltTreeEdge &parent,
-    std::vector<AltTreeEdge> children)
+    PM_VECTOR_OF(AltTreeEdge, pm::caps::ALT_TREE_CHILDREN) children)
     : inner_region(inner_region),
       outer_region(outer_region),
       inner_to_outer_edge(inner_to_outer_edge),
@@ -81,7 +83,7 @@ const AltTreeNode *AltTreeNode::find_root() const {
     return current;
 }
 
-void AltTreeNode::become_root() {
+PM_DEV void AltTreeNode::become_root() {
     // Performs a tree rotation turning this node into the root of the tree/
     if (!parent.alt_tree_node)
         return;
@@ -98,15 +100,15 @@ void AltTreeNode::become_root() {
     inner_to_outer_edge = CompressedEdge{nullptr, nullptr, 0};
 }
 
-bool AltTreeNode::operator==(const AltTreeNode &rhs) const {
+PM_DEV bool AltTreeNode::operator==(const AltTreeNode &rhs) const {
     return tree_equal(rhs);
 }
 
-bool AltTreeNode::operator!=(const AltTreeNode &rhs) const {
+PM_DEV bool AltTreeNode::operator!=(const AltTreeNode &rhs) const {
     return !(rhs == *this);
 }
 
-bool AltTreeNode::tree_equal(const AltTreeNode &other) const {
+PM_DEV bool AltTreeNode::tree_equal(const AltTreeNode &other) const {
     if (inner_region != other.inner_region || outer_region != other.outer_region ||
         inner_to_outer_edge != other.inner_to_outer_edge || children.size() != other.children.size()) {
         return false;
@@ -122,8 +124,8 @@ bool AltTreeNode::tree_equal(const AltTreeNode &other) const {
     return true;
 }
 
-std::vector<AltTreeNode *> AltTreeNode::all_nodes_in_tree() {
-    std::vector<AltTreeNode *> all_nodes;
+PM_DEV PM_VECTOR_OF(AltTreeNode *, pm::caps::ALT_TREE_CHILDREN) AltTreeNode::all_nodes_in_tree() {
+    PM_DEV PM_VECTOR_OF(AltTreeNode *, pm::caps::ALT_TREE_CHILDREN) all_nodes;
     size_t k = 0;
     all_nodes.push_back(this);
     while (k < all_nodes.size()) {
@@ -178,14 +180,14 @@ AltTreeNode *AltTreeNode::most_recent_common_ancestor(AltTreeNode &other) {
 }
 
 AltTreePruneResult::AltTreePruneResult(
-    std::vector<AltTreeEdge> orphan_edges, std::vector<RegionEdge> pruned_path_region_edges)
+    PM_VECTOR_OF(AltTreeEdge, pm::caps::ALT_TREE_CHILDREN) orphan_edges, PM_VECTOR_OF(RegionEdge, pm::caps::ALT_TREE_CHILDREN) pruned_path_region_edges)
     : orphan_edges(std::move(orphan_edges)), pruned_path_region_edges(std::move(pruned_path_region_edges)) {
 }
 
 AltTreePruneResult AltTreeNode::prune_upward_path_stopping_before(
     Arena<AltTreeNode> &arena, AltTreeNode *prune_parent, bool back) {
-    std::vector<AltTreeEdge> orphan_edges;
-    std::vector<RegionEdge> pruned_path_region_edges;
+    PM_DEV PM_VECTOR_OF(AltTreeEdge, pm::caps::ALT_TREE_CHILDREN) orphan_edges;
+    PM_DEV PM_VECTOR_OF(RegionEdge, pm::caps::ALT_TREE_CHILDREN) pruned_path_region_edges;
     auto current_node = this;
     if (current_node != prune_parent)
         pruned_path_region_edges.reserve(3);

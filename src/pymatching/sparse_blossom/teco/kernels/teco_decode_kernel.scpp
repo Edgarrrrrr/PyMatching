@@ -1,0 +1,217 @@
+// Single-SPE PyMatching decode kernel.
+//
+// One __global__ entry. All helper code is __device__ and lives in
+// device/*.h. Stage 1 of the port: the kernel only validates inputs and
+// returns SUCCESS with a zero result so the host plumbing can be verified.
+// Later stages will replace the body with the real decoder.
+//
+// This translation unit doubles as a standalone smoke binary (via main())
+// so we can build it with tecocc directly, matching the test/teco-tests
+// pattern.
+
+#include <cstdint>
+#include <cstdio>
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+#include "pymatching/sparse_blossom/teco/dev/pm_dev_bit.h"
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+#include "pymatching/sparse_blossom/teco/dev/pm_dev_bit.h"
+#include "pymatching/sparse_blossom/teco/teco_abi.h"
+#include "pymatching/sparse_blossom/teco/teco_caps.h"
+
+using namespace sdaa;
+
+namespace pm {
+namespace teco {
+
+__device__ inline void init_result(TecoKernelResult* result, TecoStatus status) {
+    result->status = static_cast<uint32_t>(status);
+    result->obs_mask = 0;
+    result->weight = 0;
+}
+
+__device__ bool inputs_are_valid(
+    const TecoGraphHeader* graph,
+    const uint64_t* node_offsets,
+    const TecoFlatEdge* edges,
+    const uint64_t* detection_events,
+    uint64_t num_detection_events) {
+    if (graph == nullptr || node_offsets == nullptr) {
+        return false;
+    }
+    if (graph->num_nodes > TECO_MAX_NODES) {
+        return false;
+    }
+    if (graph->num_edges > TECO_MAX_EDGES) {
+        return false;
+    }
+    if (graph->num_edges > 0 && edges == nullptr) {
+        return false;
+    }
+    if (num_detection_events > 0 && detection_events == nullptr) {
+        return false;
+    }
+    if (num_detection_events > TECO_MAX_DETECTIONS) {
+        return false;
+    }
+    for (uint64_t k = 0; k < num_detection_events; k++) {
+        if (detection_events[k] >= graph->num_nodes) {
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace teco
+}  // namespace pm
+
+namespace pm {
+namespace dev {
+__device__ ErrorState pm_dev_error_state{0, nullptr};
+}
+}
+
+__global__ void pymatching_teco_decode_kernel(
+    const pm::teco::TecoGraphHeader* graph,
+    const uint64_t* node_offsets,
+    const pm::teco::TecoFlatEdge* edges,
+    const uint64_t* detection_events,
+    uint64_t num_detection_events,
+    pm::teco::TecoKernelResult* result) {
+    // Single-SPE single-thread mode. All other SPEs immediately exit.
+    if (threadIdx != 0) {
+        return;
+    }
+    if (result == nullptr) {
+        return;
+    }
+    if (!pm::teco::inputs_are_valid(graph, node_offsets, edges, detection_events, num_detection_events)) {
+        pm::teco::init_result(result, pm::teco::TecoStatus::DEVICE_ERROR);
+        return;
+    }
+
+    // Stage 1: plumbing only. Empty syndrome -> SUCCESS with zero. Anything
+    // else -> UNSUPPORTED so future stages add real handling on top.
+    if (num_detection_events == 0) {
+        pm::teco::init_result(result, pm::teco::TecoStatus::SUCCESS);
+        return;
+    }
+    pm::teco::init_result(result, pm::teco::TecoStatus::UNSUPPORTED);
+}
+
+// Stage 2 device-side smoke: exercises the pm::dev container layer
+// (Vector / sort / find_if / bit_width / Optional) on the SPE. The
+// standalone main() at the bottom of this TU launches this kernel and
+// asserts the value travelled back through device->host correctly.
+__global__ void pymatching_teco_dev_layer_smoke_kernel(uint64_t* out) {
+    if (threadIdx != 0) return;
+    if (out == nullptr) return;
+
+    pm::dev::Vector<uint32_t, 8> v;
+    v.push_back(5);
+    v.push_back(1);
+    v.push_back(3);
+    pm::dev::sort(v.begin(), v.end());  // expected: 1, 3, 5
+
+    auto it = pm::dev::find_if(v.begin(), v.end(), [](uint32_t x) { return x == 3; });
+    uint32_t found = (it == v.end()) ? 0 : *it;
+
+    pm::dev::Optional<uint32_t> opt;
+    opt = 42u;
+    uint32_t opt_val = opt.has_value() ? opt.value() : 0u;
+    opt.reset();
+    uint32_t opt_unset = opt.has_value() ? 999u : 0u;
+
+    // Pack into a 64-bit word the host can decode:
+    //   bits  0..7  = v[0]
+    //   bits  8..15 = v[1]
+    //   bits 16..23 = v[2]
+    //   bits 24..31 = found
+    //   bits 32..39 = pm::dev::bit_width<uint32_t>(13)
+    //   bits 40..47 = opt_val
+    //   bits 48..55 = opt_unset
+    //   bit  56     = v.size() == 3
+    //   bit  57     = v.front() == 1
+    //   bit  58     = v.back() == 5
+    uint64_t mask = 0;
+    mask |= static_cast<uint64_t>(v[0]) << 0;
+    mask |= static_cast<uint64_t>(v[1]) << 8;
+    mask |= static_cast<uint64_t>(v[2]) << 16;
+    mask |= static_cast<uint64_t>(found) << 24;
+    mask |= static_cast<uint64_t>(pm::dev::bit_width<uint32_t>(13u)) << 32;
+    mask |= static_cast<uint64_t>(opt_val) << 40;
+    mask |= static_cast<uint64_t>(opt_unset) << 48;
+    if (v.size() == 3) mask |= (uint64_t{1} << 56);
+    if (v.front() == 1) mask |= (uint64_t{1} << 57);
+    if (v.back() == 5) mask |= (uint64_t{1} << 58);
+    *out = mask;
+}
+
+// Standalone smoke entry point. Built into pymatching_teco_decode_kernel.out
+// by tecocc so we can verify the toolchain end-to-end without the rest of
+// the PyMatching build.
+int main() {
+    pm::teco::TecoGraphHeader host_graph{};
+    host_graph.num_nodes = 0;
+    host_graph.num_edges = 0;
+    host_graph.num_observables = 0;
+
+    pm::teco::TecoKernelResult host_result{};
+    pm::teco::TecoGraphHeader* dev_graph = nullptr;
+    pm::teco::TecoKernelResult* dev_result = nullptr;
+    uint64_t* dev_node_offsets = nullptr;
+    uint64_t host_node_offsets[] = {0};
+
+    sdaaSetDevice(0);
+    sdaaMalloc((void**)&dev_graph, sizeof(host_graph));
+    sdaaMalloc((void**)&dev_result, sizeof(host_result));
+    sdaaMalloc((void**)&dev_node_offsets, sizeof(host_node_offsets));
+    sdaaMemcpy(dev_graph, &host_graph, sizeof(host_graph), sdaaMemcpyHostToDevice);
+    sdaaMemcpy(
+        dev_node_offsets, host_node_offsets, sizeof(host_node_offsets), sdaaMemcpyHostToDevice);
+
+    pymatching_teco_decode_kernel<<<1>>>(
+        dev_graph, dev_node_offsets, nullptr, nullptr, 0, dev_result);
+    sdaaDeviceSynchronize();
+
+    sdaaMemcpy(&host_result, dev_result, sizeof(host_result), sdaaMemcpyDeviceToHost);
+    sdaaFree(dev_node_offsets);
+    sdaaFree(dev_result);
+    sdaaFree(dev_graph);
+
+    if (host_result.status != static_cast<uint32_t>(pm::teco::TecoStatus::SUCCESS)) {
+        std::printf("teco_decode_kernel smoke: FAIL status=%u\n", host_result.status);
+        return 1;
+    }
+
+    // Stage 2 device-side container check.
+    uint64_t* dev_smoke = nullptr;
+    uint64_t host_smoke = 0;
+    sdaaMalloc((void**)&dev_smoke, sizeof(host_smoke));
+    sdaaMemcpy(dev_smoke, &host_smoke, sizeof(host_smoke), sdaaMemcpyHostToDevice);
+    pymatching_teco_dev_layer_smoke_kernel<<<1>>>(dev_smoke);
+    sdaaDeviceSynchronize();
+    sdaaMemcpy(&host_smoke, dev_smoke, sizeof(host_smoke), sdaaMemcpyDeviceToHost);
+    sdaaFree(dev_smoke);
+
+    uint8_t v0 = (host_smoke >> 0) & 0xFF;
+    uint8_t v1 = (host_smoke >> 8) & 0xFF;
+    uint8_t v2 = (host_smoke >> 16) & 0xFF;
+    uint8_t found = (host_smoke >> 24) & 0xFF;
+    uint8_t bw13 = (host_smoke >> 32) & 0xFF;
+    uint8_t opt_val = (host_smoke >> 40) & 0xFF;
+    uint8_t opt_unset = (host_smoke >> 48) & 0xFF;
+    bool size_ok = (host_smoke >> 56) & 1;
+    bool front_ok = (host_smoke >> 57) & 1;
+    bool back_ok = (host_smoke >> 58) & 1;
+    if (v0 != 1 || v1 != 3 || v2 != 5 || found != 3 || bw13 != 4 || opt_val != 42 ||
+        opt_unset != 0 || !size_ok || !front_ok || !back_ok) {
+        std::printf(
+            "teco_decode_kernel smoke: FAIL pm::dev smoke v=[%u,%u,%u] found=%u bw13=%u "
+            "opt=%u unset=%u size_ok=%d front_ok=%d back_ok=%d\n",
+            v0, v1, v2, found, bw13, opt_val, opt_unset, size_ok, front_ok, back_ok);
+        return 1;
+    }
+    std::printf("teco_decode_kernel smoke: PASS\n");
+    return 0;
+}

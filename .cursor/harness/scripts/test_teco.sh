@@ -25,7 +25,9 @@ FILTER="${1:-${PYMATCHING_TECO_GTEST_FILTER}}"
     echo "binary: ${TEST_BIN}"
     echo "filter: ${FILTER}"
     echo
-    ASAN_OPTIONS="${ASAN_OPTIONS}" "${TEST_BIN}" \
+    # proxychains / other wrappers in LD_PRELOAD break ASan ("runtime does
+    # not come first"); tests hit the local build-teco tree, not the network.
+    env -u LD_PRELOAD ASAN_OPTIONS="${ASAN_OPTIONS}" "${TEST_BIN}" \
         --gtest_filter="${FILTER}" --gtest_color=no 2>&1
     RC=$?
     echo
