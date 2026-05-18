@@ -236,7 +236,7 @@ PM_DEV MwpmEvent GraphFlooder::do_blossom_shattering(GraphFillRegion &region) {
         region.alt_tree_node->inner_to_outer_edge.loc_from->heir_region_on_shatter()};
 }
 
-PM_DEV GraphFillRegion *GraphFlooder::create_blossom(PM_VECTOR_OF(RegionEdge, pm::caps::MATCH_EDGES_PER_MWPM) &contained_regions) {
+PM_DEV GraphFillRegion *GraphFlooder::create_blossom(PM_VECTOR_OF(RegionEdge, pm::caps::SHELL_NODES_PER_REGION) &contained_regions) {
     auto blossom_region = region_arena.alloc_default_constructed();
     blossom_region->radius = VaryingCT::growing_varying_with_zero_distance_at_time(queue.cur_time);
     blossom_region->blossom_children = pm::dev::move(contained_regions);

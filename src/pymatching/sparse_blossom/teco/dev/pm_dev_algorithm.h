@@ -98,6 +98,11 @@ __device__ inline OutIt copy(InIt first, InIt last, OutIt out) {
     return out;
 }
 
+template <typename It>
+__device__ inline ::std::size_t distance(It first, It last) {
+    return static_cast<::std::size_t>(last - first);
+}
+
 }  // namespace dev
 }  // namespace pm
 

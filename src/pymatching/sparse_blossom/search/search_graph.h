@@ -35,36 +35,43 @@ class SearchGraph {
     PM_DEV PM_VECTOR_OF(SearchDetectorNode, pm::caps::SEARCH_NODES_PER_GRAPH) nodes;
     size_t num_nodes;
     using NodeIndexPair = std::pair<size_t, size_t>;
-    PM_DEV PM_VECTOR_OF(NodeIndexPair, pm::caps::SEARCH_NODES_PER_GRAPH) negative_weight_edges;
+#ifndef __TECOCC__
+    PM_VECTOR_OF(NodeIndexPair, pm::caps::SEARCH_NODES_PER_GRAPH) negative_weight_edges;
+#endif
 
-    // Used to restore weights after reweighting.
-    PM_DEV PM_VECTOR_OF(PreviousWeight, pm::caps::SEARCH_NODES_PER_GRAPH) previous_weights;
-    PM_DEV PM_MAP_OF(size_t, std::vector<std::vector<ImpliedWeightUnconverted>>, pm::caps::DEFAULT_MAP) edges_to_implied_weights_unconverted;
+#ifndef __TECOCC__
+    PM_VECTOR_OF(PreviousWeight, pm::caps::SEARCH_NODES_PER_GRAPH) previous_weights;
+    PM_MAP_OF(size_t, std::vector<std::vector<ImpliedWeightUnconverted>>, pm::caps::DEFAULT_MAP) edges_to_implied_weights_unconverted;
+#endif
 
     PM_DEV SearchGraph();
     PM_DEV explicit SearchGraph(size_t num_nodes);
     PM_DEV SearchGraph(SearchGraph&& graph) noexcept;
+#ifndef __TECOCC__
     void add_edge(
         size_t u,
         size_t v,
         signed_weight_int weight,
         const PM_VECTOR_OF(size_t, pm::caps::SEARCH_NODES_PER_GRAPH)& observables,
-        PM_DEV const PM_VECTOR_OF(ImpliedWeightUnconverted, pm::caps::SEARCH_NODES_PER_GRAPH)& implied_weights = {});
+        const PM_VECTOR_OF(ImpliedWeightUnconverted, pm::caps::SEARCH_NODES_PER_GRAPH)& implied_weights = {});
     void add_boundary_edge(
         size_t u,
         signed_weight_int weight,
         const PM_VECTOR_OF(size_t, pm::caps::SEARCH_NODES_PER_GRAPH)& observables,
-        PM_DEV const PM_VECTOR_OF(ImpliedWeightUnconverted, pm::caps::SEARCH_NODES_PER_GRAPH)& implied_weights = {});
-    PM_DEV void convert_implied_weights(const double normalizing_constant);
-    PM_DEV void reweight(PM_VECTOR_OF(ImpliedWeight, pm::caps::SEARCH_NODES_PER_GRAPH)& implied_weights);
-    PM_DEV void reweight_for_edge(const int64_t& u, const int64_t& v);
-    PM_DEV void reweight_for_edges(const PM_VECTOR_OF(int64_t, pm::caps::SEARCH_NODES_PER_GRAPH)& edges);
-    PM_DEV void undo_reweights();
+        const PM_VECTOR_OF(ImpliedWeightUnconverted, pm::caps::SEARCH_NODES_PER_GRAPH)& implied_weights = {});
+    void convert_implied_weights(const double normalizing_constant);
+    void reweight(PM_VECTOR_OF(ImpliedWeight, pm::caps::SEARCH_NODES_PER_GRAPH)& implied_weights);
+    void reweight_for_edge(const int64_t& u, const int64_t& v);
+    void reweight_for_edges(const PM_VECTOR_OF(int64_t, pm::caps::SEARCH_NODES_PER_GRAPH)& edges);
+    void undo_reweights();
+#endif
 };
 
-PM_DEV inline void SearchGraph::reweight(PM_VECTOR_OF(ImpliedWeight, pm::caps::SEARCH_NODES_PER_GRAPH)& implied_weights) {
+#ifndef __TECOCC__
+inline void SearchGraph::reweight(PM_VECTOR_OF(ImpliedWeight, pm::caps::SEARCH_NODES_PER_GRAPH)& implied_weights) {
     apply_reweights(implied_weights, previous_weights);
 }
+#endif
 
 }  // namespace pm
 

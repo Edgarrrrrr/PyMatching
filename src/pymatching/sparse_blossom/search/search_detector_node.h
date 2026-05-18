@@ -46,11 +46,15 @@ class SearchDetectorNode {
     /// == Permanent fields used to define the structure of the graph. ==
     PM_DEV PM_VECTOR_OF(SearchDetectorNode *, pm::caps::SEARCH_NEIGHBORS_PER_NODE) neighbors;  /// The node's neighbors.
     PM_DEV PM_VECTOR_OF(weight_int, pm::caps::SEARCH_NEIGHBORS_PER_NODE) neighbor_weights;     /// Distance crossed by the edge to each neighbor.
+#ifndef __TECOCC__
     PM_VECTOR_OF(std::vector<size_t>, pm::caps::SEARCH_NEIGHBORS_PER_NODE)
         neighbor_observable_indices;        /// Indices of observables crossed by the edge to each neighbor.
+#endif
     PM_DEV PM_VECTOR_OF(uint8_t, pm::caps::SEARCH_NEIGHBORS_PER_NODE) neighbor_markers;  /// Used to mark edges as "seen" when decoding to an edge list.
 
-    PM_DEV PM_VECTOR_OF(std::vector<ImpliedWeight>, pm::caps::SEARCH_NEIGHBORS_PER_NODE) neighbor_implied_weights;
+#ifndef __TECOCC__
+    PM_VECTOR_OF(std::vector<ImpliedWeight>, pm::caps::SEARCH_NEIGHBORS_PER_NODE) neighbor_implied_weights;
+#endif
 
     PM_DEV size_t index_of_neighbor(SearchDetectorNode *target) const;
 

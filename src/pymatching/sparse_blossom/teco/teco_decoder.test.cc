@@ -73,6 +73,32 @@ TEST(TecoLeaves, SmokeBinaryRuns) {
                                                          << output;
 }
 
+TEST(TecoMatcher, SmokeBinaryRuns) {
+    const char* bin = PYMATCHING_TECO_MATCHER_SMOKE;
+    FILE* pipe = popen(bin, "r");
+    ASSERT_NE(pipe, nullptr);
+    std::string output;
+    std::array<char, 512> buf{};
+    while (fgets(buf.data(), static_cast<int>(buf.size()), pipe) != nullptr) {
+        output += buf.data();
+    }
+    int st = pclose(pipe);
+    ASSERT_TRUE(WIFEXITED(st));
+    EXPECT_EQ(WEXITSTATUS(st), 0);
+
+    std::string trimmed = output;
+    while (!trimmed.empty() && (trimmed.back() == '\n' || trimmed.back() == '\r')) {
+        trimmed.pop_back();
+    }
+    std::string last_line = trimmed;
+    const size_t r = last_line.rfind('\n');
+    if (r != std::string::npos) {
+        last_line = last_line.substr(r + 1);
+    }
+    EXPECT_NE(last_line.find("PASS"), std::string::npos) << "last_line=" << last_line << " full=\n"
+                                                         << output;
+}
+
 TEST(TecoFlooder, SmokeBinaryRuns) {
     const char* bin = PYMATCHING_TECO_FLOODER_SMOKE;
     FILE* pipe = popen(bin, "r");

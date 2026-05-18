@@ -27,7 +27,7 @@ using namespace pm;
 PM_DEV AltTreeEdge::AltTreeEdge() : alt_tree_node(nullptr), edge{nullptr, nullptr, 0} {
 }
 
-AltTreeEdge::AltTreeEdge(AltTreeNode *alt_tree_node, const CompressedEdge &edge)
+PM_DEV AltTreeEdge::AltTreeEdge(AltTreeNode *alt_tree_node, const CompressedEdge &edge)
     : alt_tree_node(alt_tree_node), edge(edge) {
 }
 
@@ -47,7 +47,7 @@ PM_DEV void AltTreeNode::add_child(const AltTreeEdge &child) {
 PM_DEV AltTreeNode::AltTreeNode() : inner_region(nullptr), outer_region(nullptr), visited(false) {
 }
 
-AltTreeNode::AltTreeNode(
+PM_DEV AltTreeNode::AltTreeNode(
     GraphFillRegion *inner_region,
     GraphFillRegion *outer_region,
     const CompressedEdge &inner_to_outer_edge,
@@ -57,25 +57,25 @@ AltTreeNode::AltTreeNode(
       outer_region(outer_region),
       inner_to_outer_edge(inner_to_outer_edge),
       parent(parent),
-      children(std::move(children)),
+      children(pm::dev::move(children)),
       visited(false) {
     inner_region->alt_tree_node = this;
     outer_region->alt_tree_node = this;
 }
 
-AltTreeNode::AltTreeNode(
+PM_DEV AltTreeNode::AltTreeNode(
     GraphFillRegion *inner_region, GraphFillRegion *outer_region, const CompressedEdge &inner_to_outer_edge)
     : inner_region(inner_region), outer_region(outer_region), inner_to_outer_edge(inner_to_outer_edge), visited(false) {
     inner_region->alt_tree_node = this;
     outer_region->alt_tree_node = this;
 }
 
-AltTreeNode::AltTreeNode(GraphFillRegion *outer_region)
+PM_DEV AltTreeNode::AltTreeNode(GraphFillRegion *outer_region)
     : inner_region(nullptr), outer_region(outer_region), inner_to_outer_edge{nullptr, nullptr, 0}, visited(false) {
     outer_region->alt_tree_node = this;
 }
 
-const AltTreeNode *AltTreeNode::find_root() const {
+PM_DEV const AltTreeNode *AltTreeNode::find_root() const {
     const AltTreeNode *current = this;
     while (current->parent.alt_tree_node) {
         current = current->parent.alt_tree_node;
@@ -137,7 +137,7 @@ PM_DEV PM_VECTOR_OF(AltTreeNode *, pm::caps::ALT_TREE_CHILDREN) AltTreeNode::all
     return all_nodes;
 }
 
-AltTreeNode *AltTreeNode::most_recent_common_ancestor(AltTreeNode &other) {
+PM_DEV AltTreeNode *AltTreeNode::most_recent_common_ancestor(AltTreeNode &other) {
     AltTreeNode *this_current = this;
     this_current->visited = true;
     AltTreeNode *other_current = &other;
@@ -179,15 +179,15 @@ AltTreeNode *AltTreeNode::most_recent_common_ancestor(AltTreeNode &other) {
     return common_ancestor;
 }
 
-AltTreePruneResult::AltTreePruneResult(
-    PM_VECTOR_OF(AltTreeEdge, pm::caps::ALT_TREE_CHILDREN) orphan_edges, PM_VECTOR_OF(RegionEdge, pm::caps::ALT_TREE_CHILDREN) pruned_path_region_edges)
-    : orphan_edges(std::move(orphan_edges)), pruned_path_region_edges(std::move(pruned_path_region_edges)) {
+PM_DEV AltTreePruneResult::AltTreePruneResult(
+    PM_VECTOR_OF(AltTreeEdge, pm::caps::ALT_TREE_CHILDREN) orphan_edges, PM_VECTOR_OF(RegionEdge, pm::caps::SHELL_NODES_PER_REGION) pruned_path_region_edges)
+    : orphan_edges(pm::dev::move(orphan_edges)), pruned_path_region_edges(pm::dev::move(pruned_path_region_edges)) {
 }
 
-AltTreePruneResult AltTreeNode::prune_upward_path_stopping_before(
-    Arena<AltTreeNode> &arena, AltTreeNode *prune_parent, bool back) {
+PM_DEV AltTreePruneResult AltTreeNode::prune_upward_path_stopping_before(
+    PM_ARENA(AltTreeNode, pm::caps::ALT_TREE_NODES_PER_MWPM) &arena, AltTreeNode *prune_parent, bool back) {
     PM_DEV PM_VECTOR_OF(AltTreeEdge, pm::caps::ALT_TREE_CHILDREN) orphan_edges;
-    PM_DEV PM_VECTOR_OF(RegionEdge, pm::caps::ALT_TREE_CHILDREN) pruned_path_region_edges;
+    PM_DEV PM_VECTOR_OF(RegionEdge, pm::caps::SHELL_NODES_PER_REGION) pruned_path_region_edges;
     auto current_node = this;
     if (current_node != prune_parent)
         pruned_path_region_edges.reserve(3);

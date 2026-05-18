@@ -34,6 +34,7 @@
 #ifndef __TECOCC__
 
 #include <algorithm>
+#include <iterator>
 #include <list>
 #include <map>
 #include <optional>
@@ -46,6 +47,7 @@
 namespace pm {
 namespace dev {
 
+using std::distance;
 using std::find_if;
 using std::forward;
 using std::move;

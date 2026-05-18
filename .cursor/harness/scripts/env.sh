@@ -41,7 +41,7 @@ if [[ -z "${PYMATCHING_TECO_ENV_SOURCED:-}" ]]; then
     export PYMATCHING_HARNESS="${PYMATCHING_HARNESS:-${PYMATCHING_REPO}/.cursor/harness}"
 
     # gtest filter used by test_teco.sh (override via env to add/relax).
-    export PYMATCHING_TECO_GTEST_FILTER="${PYMATCHING_TECO_GTEST_FILTER:-Teco*:*Teco*:PmDev*:TecoLeaves*:TecoFlooder*}"
+    export PYMATCHING_TECO_GTEST_FILTER="${PYMATCHING_TECO_GTEST_FILTER:-Teco*:*Teco*:PmDev*:TecoLeaves*:TecoFlooder*:TecoMatcher*}"
 
     export PYMATCHING_TECO_ENV_SOURCED=1
 fi

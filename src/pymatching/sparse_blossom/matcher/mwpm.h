@@ -42,16 +42,18 @@ struct MatchingResult {
 
 struct Mwpm {
     GraphFlooder flooder;
-    Arena<AltTreeNode> node_arena;
+    PM_ARENA(AltTreeNode, pm::caps::ALT_TREE_NODES_PER_MWPM) node_arena;
     SearchFlooder search_flooder;
 
     PM_DEV Mwpm();
     PM_DEV explicit Mwpm(GraphFlooder flooder);
-    PM_DEV Mwpm(GraphFlooder flooder, SearchFlooder search_flooder);
+#ifndef __TECOCC__
+    Mwpm(GraphFlooder flooder, SearchFlooder search_flooder);
+#endif
     PM_DEV Mwpm(Mwpm&& other) noexcept;
     PM_DEV Mwpm& operator=(Mwpm&& other) noexcept;
 
-    AltTreeNode* make_child(
+    PM_DEV AltTreeNode* make_child(
         AltTreeNode& parent,
         GraphFillRegion* child_inner_region,
         GraphFillRegion* child_outer_region,
@@ -62,11 +64,11 @@ struct Mwpm {
     PM_DEV void shatter_descendants_into_matches_and_freeze(AltTreeNode& alt_tree_node);
     PM_DEV void handle_tree_hitting_boundary(const RegionHitBoundaryEventData& event);
     PM_DEV void handle_region_hit_region(const MwpmEvent event);
-    void handle_tree_hitting_match(
+    PM_DEV void handle_tree_hitting_match(
         GraphFillRegion* unmatched_region,
         GraphFillRegion* matched_region,
         const CompressedEdge& unmatched_to_matched_edge);
-    void handle_tree_hitting_boundary_match(
+    PM_DEV void handle_tree_hitting_boundary_match(
         GraphFillRegion* unmatched_region,
         GraphFillRegion* matched_region,
         const CompressedEdge& unmatched_to_matched_edge);
@@ -75,11 +77,13 @@ struct Mwpm {
     PM_DEV GraphFillRegion* pair_and_shatter_subblossoms_and_extract_matches(GraphFillRegion* region, MatchingResult& res);
     PM_DEV MatchingResult shatter_blossom_and_extract_matches(GraphFillRegion* region);
 
+#ifndef __TECOCC__
     GraphFillRegion* pair_and_shatter_subblossoms_and_extract_match_edges(
         GraphFillRegion* region, PM_VECTOR_OF(CompressedEdge, pm::caps::MATCH_EDGES_PER_MWPM)& match_edges);
-    PM_DEV void shatter_blossom_and_extract_match_edges(GraphFillRegion* region, PM_VECTOR_OF(CompressedEdge, pm::caps::MATCH_EDGES_PER_MWPM)& match_edges);
+    void shatter_blossom_and_extract_match_edges(GraphFillRegion* region, PM_VECTOR_OF(CompressedEdge, pm::caps::MATCH_EDGES_PER_MWPM)& match_edges);
     void extract_paths_from_match_edges(
-        PM_DEV const PM_VECTOR_OF(CompressedEdge, pm::caps::MATCH_EDGES_PER_MWPM)& match_edges, uint8_t* obs_begin_ptr, pm::total_weight_int& weight);
+        const PM_VECTOR_OF(CompressedEdge, pm::caps::MATCH_EDGES_PER_MWPM)& match_edges, uint8_t* obs_begin_ptr, pm::total_weight_int& weight);
+#endif
 
     PM_DEV void verify_invariants() const;
 

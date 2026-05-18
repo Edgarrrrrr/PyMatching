@@ -22,7 +22,7 @@ PM_DEV size_t pm::SearchDetectorNode::index_of_neighbor(SearchDetectorNode *targ
             return k;
         }
     }
-    PM_DEV PM_THROW(std::invalid_argument("Failed to find neighbor."));
+    PM_THROW(std::invalid_argument("Failed to find neighbor."));
 }
 
 PM_DEV void pm::SearchDetectorNode::reset() {

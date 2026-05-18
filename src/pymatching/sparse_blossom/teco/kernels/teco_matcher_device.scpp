@@ -1,0 +1,132 @@
+// teco_matcher_device.scpp — Stage 5: compile the sparse-blossom *matcher*
+// and *search* layers through tecocc. Includes leaf + flooder .cc (which
+// matcher depends on) plus matcher and search .cc files.
+// Built to pymatching_teco_matcher_device.out.
+
+#include <cstdio>
+#include <cstdint>
+#include <cstddef>
+
+#ifdef __TECOCC__
+__device__ inline void* operator new(std::size_t, void* p) noexcept {
+    return p;
+}
+__device__ inline void operator delete(void*, void*) noexcept {}
+#endif
+
+#include "pymatching/sparse_blossom/teco/dev/pm_dev.h"
+#include "pymatching/sparse_blossom/teco/teco_abi.h"
+
+// Leaf layer .cc
+#include "pymatching/sparse_blossom/tracker/flood_check_event.cc"
+#include "pymatching/sparse_blossom/flooder_matcher_interop/compressed_edge.cc"
+#include "pymatching/sparse_blossom/flooder_matcher_interop/region_edge.cc"
+#include "pymatching/sparse_blossom/flooder_matcher_interop/mwpm_event.cc"
+
+// Flooder layer .cc
+#include "pymatching/sparse_blossom/flooder/match.cc"
+#include "pymatching/sparse_blossom/flooder/detector_node.cc"
+#include "pymatching/sparse_blossom/flooder/graph_fill_region.cc"
+#include "pymatching/sparse_blossom/flooder/graph.cc"
+#include "pymatching/sparse_blossom/flooder/graph_flooder.cc"
+
+// Matcher layer .cc
+#include "pymatching/sparse_blossom/matcher/alternating_tree.cc"
+#include "pymatching/sparse_blossom/matcher/mwpm.cc"
+
+// Search layer .cc (host-only bodies are guarded by #ifndef __TECOCC__)
+#include "pymatching/sparse_blossom/search/search_detector_node.cc"
+#include "pymatching/sparse_blossom/search/search_graph.cc"
+#include "pymatching/sparse_blossom/search/search_flooder.cc"
+
+namespace pm {
+namespace dev {
+__device__ ErrorState pm_dev_error_state{0, nullptr};
+}
+}
+
+using namespace sdaa;
+
+namespace pm {
+namespace teco {
+namespace matcher_smoke {
+
+PM_DEV uint64_t device_touch_matcher(uint64_t salt) {
+    uint64_t acc = salt;
+
+    // AltTreeNode: construction and field access
+    pm::AltTreeNode atn;
+    acc ^= atn.inner_region == nullptr ? 7u : 0u;
+    acc ^= atn.outer_region == nullptr ? 11u : 0u;
+    acc ^= atn.visited ? 0u : 13u;
+    acc ^= (uint64_t)atn.children.size();
+
+    // AltTreeEdge: default construction
+    pm::AltTreeEdge ate;
+    acc ^= ate.alt_tree_node == nullptr ? 17u : 0u;
+    acc ^= (ate == ate) ? 19u : 0u;
+
+    // MatchingResult: construction and operators
+    pm::MatchingResult mr;
+    acc ^= (uint64_t)mr.obs_mask;
+    acc ^= (uint64_t)mr.weight;
+    pm::MatchingResult mr2(0x5, 42);
+    acc ^= (uint64_t)mr2.obs_mask;
+    pm::MatchingResult mr3 = mr + mr2;
+    acc ^= (uint64_t)mr3.weight;
+
+    // SearchDetectorNode: construction and reset
+    pm::SearchDetectorNode sdn;
+    sdn.reset();
+    acc ^= sdn.reached_from_source == nullptr ? 23u : 0u;
+    acc ^= (uint64_t)sdn.neighbors.size();
+
+    // SearchGraph / SearchFlooder / Mwpm: prove complete types via sizeof
+    // (too large to allocate on SPE stack — real usage is in device heap)
+    acc ^= (uint64_t)(sizeof(pm::SearchGraph) > 0 ? 29u : 0u);
+    acc ^= (uint64_t)(sizeof(pm::SearchFlooder) > 0 ? 31u : 0u);
+    acc ^= (uint64_t)(sizeof(pm::Mwpm) > 0 ? 37u : 0u);
+
+    return acc;
+}
+
+}  // namespace matcher_smoke
+}  // namespace teco
+}  // namespace pm
+
+__global__ void pymatching_teco_matcher_smoke_kernel(uint64_t* out) {
+    if (threadIdx != 0) {
+        return;
+    }
+    if (out == nullptr) {
+        return;
+    }
+    *out = pm::teco::matcher_smoke::device_touch_matcher(0xA1C0DE5u);
+}
+
+int main() {
+    sdaaSetDevice(0);
+
+    uint64_t* dev = nullptr;
+    uint64_t host = 0;
+    if (sdaaMalloc((void**)&dev, sizeof(host)) != sdaaSuccess) {
+        std::printf("teco_matcher smoke: FAIL sdaaMalloc\n");
+        return 1;
+    }
+    sdaaMemcpy(dev, &host, sizeof(host), sdaaMemcpyHostToDevice);
+    pymatching_teco_matcher_smoke_kernel<<<1>>>(dev);
+    if (sdaaDeviceSynchronize() != sdaaSuccess) {
+        std::printf("teco_matcher smoke: FAIL sync\n");
+        sdaaFree(dev);
+        return 1;
+    }
+    sdaaMemcpy(&host, dev, sizeof(host), sdaaMemcpyDeviceToHost);
+    sdaaFree(dev);
+
+    if (host == 0) {
+        std::printf("teco_matcher smoke: FAIL zero result\n");
+        return 1;
+    }
+    std::printf("teco_matcher smoke: PASS (0x%lx)\n", (unsigned long)host);
+    return 0;
+}

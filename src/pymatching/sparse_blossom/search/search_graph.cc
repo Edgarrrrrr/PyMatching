@@ -26,29 +26,31 @@ PM_DEV pm::SearchGraph::SearchGraph(size_t num_nodes) : num_nodes(num_nodes) {
     nodes.resize(num_nodes);
 }
 
-pm::SearchGraph::SearchGraph(pm::SearchGraph&& graph) noexcept
-    : nodes(std::move(graph.nodes)),
-      num_nodes(graph.num_nodes),
-      negative_weight_edges(std::move(graph.negative_weight_edges)) {
+PM_DEV pm::SearchGraph::SearchGraph(pm::SearchGraph&& graph) noexcept
+    : nodes(pm::dev::move(graph.nodes)),
+      num_nodes(graph.num_nodes)
+#ifndef __TECOCC__
+      , negative_weight_edges(pm::dev::move(graph.negative_weight_edges))
+#endif
+{
 }
 
+#ifndef __TECOCC__
 void pm::SearchGraph::add_edge(
     size_t u,
     size_t v,
     signed_weight_int weight,
     const PM_VECTOR_OF(size_t, pm::caps::DEFAULT_VEC)& observables,
-    PM_DEV const PM_VECTOR_OF(ImpliedWeightUnconverted, pm::caps::DEFAULT_VEC)& implied_weights_for_other_edges) {
-    PM_DEV size_t larger_node = std::max(u, v);
+    const PM_VECTOR_OF(ImpliedWeightUnconverted, pm::caps::DEFAULT_VEC)& implied_weights_for_other_edges) {
+    size_t larger_node = std::max(u, v);
     if (larger_node + 1 > nodes.size()) {
         PM_THROW(std::invalid_argument(
             "Node " + std::to_string(larger_node) +
             " exceeds number of nodes "
             "in graph (" +
-            PM_DEV std::to_string(num_nodes) + ")"));
+            std::to_string(num_nodes) + ")"));
     }
 
-    // Self-loops are ignored, since they are never included in the shortest-path (the search graph has only
-    // positive weights).
     if (u == v)
         return;
 
@@ -77,13 +79,13 @@ void pm::SearchGraph::add_boundary_edge(
     size_t u,
     signed_weight_int weight,
     const PM_VECTOR_OF(size_t, pm::caps::DEFAULT_VEC)& observables,
-    PM_DEV const PM_VECTOR_OF(ImpliedWeightUnconverted, pm::caps::DEFAULT_VEC)& implied_weights_for_other_edges) {
+    const PM_VECTOR_OF(ImpliedWeightUnconverted, pm::caps::DEFAULT_VEC)& implied_weights_for_other_edges) {
     if (u >= nodes.size()) {
         PM_THROW(std::invalid_argument(
             "Node " + std::to_string(u) +
             " exceeds number of nodes "
             "in graph (" +
-            PM_DEV std::to_string(num_nodes) + ")"));
+            std::to_string(num_nodes) + ")"));
     }
 
     uint8_t weight_sign = 0;
@@ -101,14 +103,12 @@ void pm::SearchGraph::add_boundary_edge(
         edges_to_implied_weights_unconverted[u].begin(), 1, implied_weights_for_other_edges);
 }
 
-// Reweight assuming an error has occurred on a single edge u, v. When v == -1, assumes an edge from
-// u to the boundary.
-PM_DEV void pm::SearchGraph::reweight_for_edge(const int64_t& u, const int64_t& v) {
-    PM_DEV size_t z = nodes[u].index_of_neighbor(v == -1 ? nullptr : &nodes[v]);
+void pm::SearchGraph::reweight_for_edge(const int64_t& u, const int64_t& v) {
+    size_t z = nodes[u].index_of_neighbor(v == -1 ? nullptr : &nodes[v]);
     reweight(nodes[u].neighbor_implied_weights[z]);
 }
 
-PM_DEV void pm::SearchGraph::reweight_for_edges(const PM_VECTOR_OF(int64_t, pm::caps::DEFAULT_VEC)& edges) {
+void pm::SearchGraph::reweight_for_edges(const PM_VECTOR_OF(int64_t, pm::caps::DEFAULT_VEC)& edges) {
     for (size_t i = 0; i < edges.size() >> 1; ++i) {
         int64_t u = edges[2 * i];
         int64_t v = edges[2 * i + 1];
@@ -116,9 +116,7 @@ PM_DEV void pm::SearchGraph::reweight_for_edges(const PM_VECTOR_OF(int64_t, pm::
     }
 }
 
-PM_DEV void pm::SearchGraph::undo_reweights() {
-    // We iterate backward over the previous weights, since some edges
-    // may have been reweighted more than once.
+void pm::SearchGraph::undo_reweights() {
     for (auto it = previous_weights.rbegin(); it != previous_weights.rend(); ++it) {
         pm::PreviousWeight& prev = *it;
         *prev.ptr = prev.val;
@@ -140,16 +138,14 @@ pm::ImpliedWeight convert_rule(
         j == SIZE_MAX ? nullptr : &nodes[j].neighbor_weights[nodes[j].index_of_neighbor(&nodes[i])];
 
     double rescaled_normalising_constant = normalising_constant / 2;
-    PM_DEV pm::signed_weight_int w = (pm::signed_weight_int)round(rule.implied_weight * rescaled_normalising_constant);
-    // Extremely important!
-    // If all edge weights are even integers, then all collision events occur at integer times.
+    pm::signed_weight_int w = (pm::signed_weight_int)round(rule.implied_weight * rescaled_normalising_constant);
     w *= 2;
     return pm::ImpliedWeight{weight_pointer_i, weight_pointer_j, static_cast<pm::weight_int>(std::abs(w))};
 }
 
 }  // namespace
 
-PM_DEV void pm::SearchGraph::convert_implied_weights(const double normalising_constant) {
+void pm::SearchGraph::convert_implied_weights(const double normalising_constant) {
     for (size_t u = 0; u < nodes.size(); u++) {
         const PM_VECTOR_OF(std::vector<ImpliedWeightUnconverted>, pm::caps::DEFAULT_VEC)& rules_for_node =
             edges_to_implied_weights_unconverted[u];
@@ -161,3 +157,4 @@ PM_DEV void pm::SearchGraph::convert_implied_weights(const double normalising_co
         }
     }
 }
+#endif

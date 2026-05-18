@@ -66,7 +66,7 @@ struct GraphFlooder {
     PM_DEV void set_region_growing(pm::GraphFillRegion& region);
     PM_DEV void set_region_frozen(pm::GraphFillRegion& region);
     PM_DEV void set_region_shrinking(pm::GraphFillRegion& region);
-    PM_DEV GraphFillRegion* create_blossom(PM_VECTOR_OF(RegionEdge, pm::caps::MATCH_EDGES_PER_MWPM)& contained_regions);
+    PM_DEV GraphFillRegion* create_blossom(PM_VECTOR_OF(RegionEdge, pm::caps::SHELL_NODES_PER_REGION)& contained_regions);
     PM_DEV void schedule_tentative_shrink_event(GraphFillRegion& region);
     PM_DEV void reschedule_events_at_detector_node(DetectorNode& detector_node);
     PM_DEV void do_region_created_at_empty_detector_node(GraphFillRegion& region, DetectorNode& detector_node);

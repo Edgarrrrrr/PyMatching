@@ -71,9 +71,9 @@ PM_DEV void move_append(PM_VECTOR_OF(T, pm::caps::ALT_TREE_CHILDREN)& src, PM_VE
 
 struct AltTreePruneResult {
     PM_DEV PM_VECTOR_OF(AltTreeEdge, pm::caps::ALT_TREE_CHILDREN) orphan_edges;
-    PM_DEV PM_VECTOR_OF(RegionEdge, pm::caps::ALT_TREE_CHILDREN) pruned_path_region_edges;
+    PM_DEV PM_VECTOR_OF(RegionEdge, pm::caps::SHELL_NODES_PER_REGION) pruned_path_region_edges;
 
-    PM_DEV AltTreePruneResult(PM_VECTOR_OF(AltTreeEdge, pm::caps::ALT_TREE_CHILDREN) orphan_edges, PM_VECTOR_OF(pm::RegionEdge, pm::caps::ALT_TREE_CHILDREN) pruned_path_region_edges);
+    PM_DEV AltTreePruneResult(PM_VECTOR_OF(AltTreeEdge, pm::caps::ALT_TREE_CHILDREN) orphan_edges, PM_VECTOR_OF(pm::RegionEdge, pm::caps::SHELL_NODES_PER_REGION) pruned_path_region_edges);
 };
 
 /// An alternating tree is a tree with 2-colored nodes where one color grows and the other shrinks.
@@ -100,13 +100,13 @@ class AltTreeNode {
     bool visited;
 
     PM_DEV AltTreeNode();
-    AltTreeNode(
+    PM_DEV AltTreeNode(
         GraphFillRegion* inner_region,
         GraphFillRegion* outer_region,
         const CompressedEdge& inner_to_outer_edge,
         const AltTreeEdge& parent,
         PM_DEV PM_VECTOR_OF(AltTreeEdge, pm::caps::ALT_TREE_CHILDREN) children);
-    AltTreeNode(
+    PM_DEV AltTreeNode(
         pm::GraphFillRegion* inner_region,
         pm::GraphFillRegion* outer_region,
         const pm::CompressedEdge& inner_to_outer_edge);
@@ -134,8 +134,8 @@ class AltTreeNode {
     /// a blossom is formed, or the two trees shatter into matches).
     PM_DEV AltTreeNode* most_recent_common_ancestor(AltTreeNode& other);
     PM_DEV void add_child(const AltTreeEdge& child);
-    AltTreePruneResult prune_upward_path_stopping_before(
-        Arena<AltTreeNode>& arena, AltTreeNode* prune_parent, bool back);
+    PM_DEV AltTreePruneResult prune_upward_path_stopping_before(
+        PM_ARENA(AltTreeNode, pm::caps::ALT_TREE_NODES_PER_MWPM)& arena, AltTreeNode* prune_parent, bool back);
     PM_DEV const AltTreeNode* find_root() const;
 
     /// Helper method for operator==.
