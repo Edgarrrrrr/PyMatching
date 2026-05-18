@@ -70,8 +70,9 @@
       "notes": "persistent-context API; Arena alloc_default_constructed always placement-news; Mwpm::reset with arena.clear; d=7 batch 1656 us/shot; 22 teco + 116 CPU tests pass"
     },
     "use_batch": {
-      "status": "pending",
-      "notes": "migrate TecoTier1.* and TecoDiffSurfaceCode.* from legacy wrapper to TecoSession batch API; add wall_us prints"
+      "status": "completed",
+      "completed_at_utc": "2026-05-18T16:42:00Z",
+      "notes": "migrated TecoTier1.* and TecoDiffSurfaceCode.* from legacy wrapper to TecoSession batch API; added [BATCH] wall_us prints; d=9 batch 4308 us/shot; 22 teco + 116 CPU tests pass"
     }
   }
 }

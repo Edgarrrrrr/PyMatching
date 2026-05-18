@@ -4,6 +4,7 @@
 #include "pymatching/sparse_blossom/teco/teco_decoder.h"
 
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <random>
 #include <string>
@@ -187,11 +188,18 @@ void run_differential(
     const std::vector<Tier1Edge>& edges,
     const std::vector<Tier1BoundaryEdge>& boundary_edges,
     const std::vector<Tier1Shot>& shots) {
+    pm::MatchingGraph dev_graph(num_nodes, num_observables);
+    for (const auto& e : edges)
+        dev_graph.add_edge(e.u, e.v, e.weight, e.observables, {});
+    for (const auto& b : boundary_edges)
+        dev_graph.add_boundary_edge(b.node, b.weight, {}, {});
+    pm::Mwpm dev_mwpm(pm::GraphFlooder(std::move(dev_graph)));
+    auto session = pm::teco::TecoSession::commit(dev_mwpm);
+
     for (size_t si = 0; si < shots.size(); si++) {
         SCOPED_TRACE(std::string(label) + " shot[" + std::to_string(si) + "]");
         const auto& dets = shots[si].detection_events;
 
-        // CPU decode
         pm::MatchingGraph cpu_graph(num_nodes, num_observables);
         for (const auto& e : edges)
             cpu_graph.add_edge(e.u, e.v, e.weight, e.observables, {});
@@ -202,16 +210,8 @@ void run_differential(
         pm::total_weight_int cpu_weight = 0;
         pm::decode_detection_events(cpu_mwpm, dets, cpu_obs.data(), cpu_weight, false);
 
-        // Device decode
-        pm::MatchingGraph dev_graph(num_nodes, num_observables);
-        for (const auto& e : edges)
-            dev_graph.add_edge(e.u, e.v, e.weight, e.observables, {});
-        for (const auto& b : boundary_edges)
-            dev_graph.add_boundary_edge(b.node, b.weight, {}, {});
-        pm::Mwpm dev_mwpm(pm::GraphFlooder(std::move(dev_graph)));
-        auto teco_result = pm::teco::decode_detection_events_single_spe(dev_mwpm, dets);
+        auto teco_result = session.decode(dets);
 
-        // Verify
         ASSERT_EQ(teco_result.status, pm::teco::TecoStatus::SUCCESS)
             << "kernel said: " << teco_result.message;
         ASSERT_EQ(teco_result.obs_crossed.size(), num_observables);
@@ -333,6 +333,9 @@ void run_surface_code_differential(
         << " produced " << num_nodes << " nodes, exceeds TECO_MAX_NODES="
         << pm::teco::TECO_MAX_NODES;
 
+    auto session = pm::teco::TecoSession::commit(mwpm);
+
+    auto t0 = std::chrono::steady_clock::now();
     for (size_t si = 0; si < data.shots.size(); si++) {
         SCOPED_TRACE(
             "d=" + std::to_string(distance) +
@@ -341,21 +344,15 @@ void run_surface_code_differential(
             " dets=" + std::to_string(data.shots[si].size()));
         const auto& dets = data.shots[si];
 
-        // Device decode (reads from mwpm, no mutation).
-        auto teco_result = pm::teco::decode_detection_events_single_spe(mwpm, dets);
+        auto teco_result = session.decode(dets);
         ASSERT_NE(teco_result.status, pm::teco::TecoStatus::UNSUPPORTED)
             << "kernel returned UNSUPPORTED: " << teco_result.message;
         ASSERT_EQ(teco_result.status, pm::teco::TecoStatus::SUCCESS)
             << "kernel error: " << teco_result.message;
 
-        // CPU decode (mutates then resets mwpm state internally).
         auto cpu_result = pm::decode_detection_events_for_up_to_64_observables(
             mwpm, dets, /*edge_correlations=*/false);
 
-        // Compare obs_crossed.  Both use the same discretisation, so exact
-        // match is expected.  Tolerance note: the weight discretisation is
-        // identical between CPU and device because the same MatchingGraph
-        // (same integer weights) is used; therefore we assert exact equality.
         ASSERT_EQ(teco_result.obs_crossed.size(), num_obs);
         uint64_t cpu_obs_mask = cpu_result.obs_mask;
         for (size_t i = 0; i < num_obs; i++) {
@@ -366,6 +363,11 @@ void run_surface_code_differential(
         EXPECT_EQ(teco_result.weight, cpu_result.weight)
             << "weight mismatch";
     }
+    auto t1 = std::chrono::steady_clock::now();
+    auto wall_us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+    std::printf("[BATCH] d=%u p=%.0e shots=%zu wall_us=%lld us_per_shot=%lld\n",
+                distance, physical_error_rate, data.shots.size(),
+                (long long)wall_us, (long long)(wall_us / (long long)data.shots.size()));
 }
 
 }  // namespace
