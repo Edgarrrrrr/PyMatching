@@ -4,10 +4,7 @@
 //   * Only compiled when PYMATCHING_ENABLE_TECO is defined (see CMake).
 //   * Compiled by the host C++ toolchain, NOT by tecocc. It freely uses STL.
 //
-// The function takes a CPU `pm::Mwpm` (which already owns the fixed
-// MatchingGraph produced by UserGraph::to_mwpm), snapshots the graph into a
-// flat POD layout, copies it to device memory via the tecocc-built runtime
-// helper, launches the single-SPE kernel, and returns the result.
+// Stage perf_opt adds TecoSession: commit the graph once, decode many shots.
 
 #ifndef PYMATCHING_TECO_DECODER_H
 #define PYMATCHING_TECO_DECODER_H
@@ -19,6 +16,8 @@
 #include "pymatching/sparse_blossom/matcher/mwpm.h"
 #include "pymatching/sparse_blossom/teco/teco_abi.h"
 
+struct TecoDeviceContext;
+
 namespace pm {
 namespace teco {
 
@@ -29,14 +28,30 @@ struct TecoDecodeResult {
     std::string message;
 };
 
-// Run the device decoder for the given detection events. The Mwpm is only
-// inspected (its MatchingGraph is snapshotted); the CPU state machine is not
-// touched.
+class TecoSession {
+   public:
+    static TecoSession commit(const pm::Mwpm& mwpm);
+    TecoDecodeResult decode(const std::vector<uint64_t>& detection_events);
+    ~TecoSession();
+
+    TecoSession(TecoSession&& other) noexcept;
+    TecoSession& operator=(TecoSession&& other) noexcept;
+    TecoSession(const TecoSession&) = delete;
+    TecoSession& operator=(const TecoSession&) = delete;
+
+   private:
+    TecoSession() = default;
+    TecoDeviceContext* ctx_ = nullptr;
+    pm::weight_int negative_weight_sum_ = 0;
+    pm::obs_int negative_weight_obs_mask_ = 0;
+    size_t num_observables_ = 0;
+};
+
+// One-shot convenience wrapper (backward compat).
 TecoDecodeResult decode_detection_events_single_spe(
     const pm::Mwpm& mwpm,
     const std::vector<uint64_t>& detection_events);
 
-// Human-readable name for the kernel status code; used in test diagnostics.
 PM_DEV const char* teco_status_name(TecoStatus status);
 
 }  // namespace teco

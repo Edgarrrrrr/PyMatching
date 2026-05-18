@@ -65,6 +65,11 @@ struct Arena {
         other.available.value = 0;
     }
 
+    __device__ void clear() {
+        available.value = 0;
+        allocated.value = 0;
+    }
+
     __device__ T* alloc_unconstructed() {
         if (available.value > 0) {
             ::std::size_t idx = free_list_[--available.value];
@@ -77,12 +82,24 @@ struct Arena {
         return &storage_[idx];
     }
 
-    // T is default-constructed once when the Arena is itself constructed;
-    // we do not re-default-construct here. Upstream callers either rely on
-    // the slot already being default-initialised after `del()` (we satisfy
-    // this since we never destroy slots) or assign all members themselves.
+    // After arena.clear() or del(), slots carry stale state from a
+    // previous decode (non-empty vectors, dangling pointers inside
+    // GraphFillRegion, etc.).  We always placement-new a fresh T() so
+    // callers (e.g. create_detection_event) see a properly
+    // default-constructed object.
     __device__ T* alloc_default_constructed() {
-        return alloc_unconstructed();
+        T* slot;
+        if (available.value > 0) {
+            ::std::size_t idx = free_list_[--available.value];
+            slot = &storage_[idx];
+        } else {
+            if (allocated.value >= Cap) {
+                abort_kernel();
+            }
+            slot = &storage_[allocated.value++];
+        }
+        new (slot) T();
+        return slot;
     }
 
     __device__ void del(T* p) {

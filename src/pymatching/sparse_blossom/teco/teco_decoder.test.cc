@@ -401,3 +401,94 @@ TEST(TecoDiffSurfaceCode, D9) {
         run_surface_code_differential(9, p, 200, /*seed=*/900 + static_cast<uint64_t>(p * 1e6));
     }
 }
+
+// ---------------------------------------------------------------------------
+// TecoBatchSession: exercises the persistent-context TecoSession API.
+// ---------------------------------------------------------------------------
+
+#include <chrono>
+
+TEST(TecoBatchSession, LineChainD3) {
+    auto mwpm = make_line_chain_mwpm();
+    auto session = pm::teco::TecoSession::commit(mwpm);
+
+    std::vector<std::vector<uint64_t>> shots = {
+        {}, {0, 2}, {0, 1}, {1, 2}, {}
+    };
+    for (size_t si = 0; si < shots.size(); si++) {
+        SCOPED_TRACE("shot[" + std::to_string(si) + "]");
+        auto teco_result = session.decode(shots[si]);
+        ASSERT_EQ(teco_result.status, pm::teco::TecoStatus::SUCCESS)
+            << "kernel: " << teco_result.message;
+
+        pm::MatchingGraph cpu_graph(3, 2);
+        cpu_graph.add_edge(0, 1, 2, {0}, {});
+        cpu_graph.add_edge(1, 2, 2, {1}, {});
+        pm::Mwpm cpu_mwpm(pm::GraphFlooder(std::move(cpu_graph)));
+        std::vector<uint8_t> cpu_obs(2, 0);
+        pm::total_weight_int cpu_weight = 0;
+        pm::decode_detection_events(cpu_mwpm, shots[si], cpu_obs.data(), cpu_weight, false);
+
+        ASSERT_EQ(teco_result.obs_crossed.size(), 2u);
+        EXPECT_EQ(teco_result.obs_crossed[0], cpu_obs[0]);
+        EXPECT_EQ(teco_result.obs_crossed[1], cpu_obs[1]);
+        EXPECT_EQ(teco_result.weight, cpu_weight);
+    }
+}
+
+TEST(TecoBatchSession, SurfaceD5MultipleShots) {
+    auto data = generate_surface_code_shots(5, 1e-2, 50, /*seed=*/42);
+    const pm::weight_int num_distinct_weights = 10000;
+    auto mwpm = pm::detector_error_model_to_mwpm(data.dem, num_distinct_weights);
+    size_t num_obs = mwpm.flooder.graph.num_observables;
+
+    auto session = pm::teco::TecoSession::commit(mwpm);
+
+    for (size_t si = 0; si < data.shots.size(); si++) {
+        SCOPED_TRACE("shot[" + std::to_string(si) + "]");
+        auto teco_result = session.decode(data.shots[si]);
+        ASSERT_EQ(teco_result.status, pm::teco::TecoStatus::SUCCESS)
+            << "kernel: " << teco_result.message;
+
+        auto cpu_result = pm::decode_detection_events_for_up_to_64_observables(
+            mwpm, data.shots[si], false);
+
+        ASSERT_EQ(teco_result.obs_crossed.size(), num_obs);
+        for (size_t i = 0; i < num_obs; i++) {
+            uint8_t cpu_bit = (cpu_result.obs_mask >> i) & 1u;
+            EXPECT_EQ(teco_result.obs_crossed[i], cpu_bit)
+                << "obs mismatch at index " << i;
+        }
+        EXPECT_EQ(teco_result.weight, cpu_result.weight);
+    }
+}
+
+TEST(TecoBatchSession, HighShotRate) {
+    auto data = generate_surface_code_shots(7, 1e-2, 200, /*seed=*/77);
+    const pm::weight_int num_distinct_weights = 10000;
+    auto mwpm = pm::detector_error_model_to_mwpm(data.dem, num_distinct_weights);
+    size_t num_obs = mwpm.flooder.graph.num_observables;
+
+    auto session = pm::teco::TecoSession::commit(mwpm);
+
+    auto t0 = std::chrono::steady_clock::now();
+    for (size_t si = 0; si < data.shots.size(); si++) {
+        auto teco_result = session.decode(data.shots[si]);
+        ASSERT_EQ(teco_result.status, pm::teco::TecoStatus::SUCCESS)
+            << "shot[" << si << "] kernel: " << teco_result.message;
+
+        auto cpu_result = pm::decode_detection_events_for_up_to_64_observables(
+            mwpm, data.shots[si], false);
+        ASSERT_EQ(teco_result.obs_crossed.size(), num_obs);
+        for (size_t i = 0; i < num_obs; i++) {
+            uint8_t cpu_bit = (cpu_result.obs_mask >> i) & 1u;
+            EXPECT_EQ(teco_result.obs_crossed[i], cpu_bit);
+        }
+        EXPECT_EQ(teco_result.weight, cpu_result.weight);
+    }
+    auto t1 = std::chrono::steady_clock::now();
+    double wall_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    double us_per_shot = (wall_ms * 1000.0) / static_cast<double>(data.shots.size());
+    std::printf("[BATCH] d=7 shots=%zu wall_ms=%.1f us_per_shot=%.0f\n",
+                data.shots.size(), wall_ms, us_per_shot);
+}

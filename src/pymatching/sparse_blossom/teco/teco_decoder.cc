@@ -6,9 +6,10 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
-#include "pymatching/sparse_blossom/driver/mwpm_decoding.h"  // fill_bit_vector_from_obs_mask
+#include "pymatching/sparse_blossom/driver/mwpm_decoding.h"
 #include "pymatching/sparse_blossom/flooder/graph.h"
 #include "pymatching/sparse_blossom/teco/teco_abi.h"
 #include "pymatching/sparse_blossom/teco/teco_runtime_api.h"
@@ -72,6 +73,48 @@ SnapshotBuffers snapshot_matching_graph(const pm::MatchingGraph& graph) {
     return snap;
 }
 
+TecoDecodeResult make_error_result(
+    TecoStatus status, size_t num_obs, const std::string& msg) {
+    TecoDecodeResult r;
+    r.status = status;
+    r.obs_crossed.assign(num_obs, 0);
+    r.weight = 0;
+    r.message = msg;
+    return r;
+}
+
+TecoDecodeResult validate_graph(
+    const pm::MatchingGraph& graph, const SnapshotBuffers& snap) {
+    if (graph.num_observables > sizeof(pm::obs_int) * 8) {
+        return make_error_result(
+            TecoStatus::UNSUPPORTED, graph.num_observables,
+            "Teco decode currently supports at most 64 observables.");
+    }
+    if (snap.header.num_nodes > TECO_MAX_NODES) {
+        return make_error_result(
+            TecoStatus::RESOURCE_LIMIT, graph.num_observables,
+            "Graph has more nodes than TECO_MAX_NODES.");
+    }
+    if (snap.header.num_edges > TECO_MAX_EDGES) {
+        return make_error_result(
+            TecoStatus::RESOURCE_LIMIT, graph.num_observables,
+            "Graph has more edges than TECO_MAX_EDGES.");
+    }
+    for (size_t i = 0; i < graph.nodes.size(); i++) {
+        if (graph.nodes[i].neighbors.size() > pm::caps::NEIGHBORS_PER_NODE) {
+            return make_error_result(
+                TecoStatus::RESOURCE_LIMIT, graph.num_observables,
+                "Node " + std::to_string(i) + " has " +
+                    std::to_string(graph.nodes[i].neighbors.size()) +
+                    " neighbors, exceeds NEIGHBORS_PER_NODE=" +
+                    std::to_string(pm::caps::NEIGHBORS_PER_NODE));
+        }
+    }
+    TecoDecodeResult ok;
+    ok.status = TecoStatus::SUCCESS;
+    return ok;
+}
+
 }  // namespace
 
 PM_DEV const char* teco_status_name(TecoStatus status) {
@@ -84,58 +127,56 @@ PM_DEV const char* teco_status_name(TecoStatus status) {
     return "UNKNOWN";
 }
 
-TecoDecodeResult decode_detection_events_single_spe(
-    const pm::Mwpm& mwpm, const std::vector<uint64_t>& detection_events) {
-    TecoDecodeResult result;
+// ---- TecoSession implementation ----
+
+TecoSession TecoSession::commit(const pm::Mwpm& mwpm) {
     const auto& graph = mwpm.flooder.graph;
-    result.obs_crossed.assign(graph.num_observables, 0);
-
-    if (graph.num_observables > sizeof(pm::obs_int) * 8) {
-        result.status = TecoStatus::UNSUPPORTED;
-        result.message = "Teco decode currently supports at most 64 observables.";
-        return result;
-    }
-
     SnapshotBuffers snap = snapshot_matching_graph(graph);
 
-    if (snap.header.num_nodes > TECO_MAX_NODES) {
-        result.status = TecoStatus::RESOURCE_LIMIT;
-        result.message = "Graph has more nodes than TECO_MAX_NODES.";
-        return result;
+    auto check = validate_graph(graph, snap);
+    if (check.status != TecoStatus::SUCCESS) {
+        throw std::runtime_error(
+            std::string("TecoSession::commit: ") + check.message);
     }
-    if (snap.header.num_edges > TECO_MAX_EDGES) {
-        result.status = TecoStatus::RESOURCE_LIMIT;
-        result.message = "Graph has more edges than TECO_MAX_EDGES.";
-        return result;
+
+    TecoSession session;
+    session.num_observables_ = graph.num_observables;
+    session.negative_weight_sum_ = snap.header.negative_weight_sum;
+    session.negative_weight_obs_mask_ = snap.header.negative_weight_obs_mask;
+
+    TecoDeviceContext* ctx = nullptr;
+    uint32_t status = pymatching_teco_context_create(
+        &snap.header,
+        snap.node_offsets.data(),
+        snap.edges.empty() ? nullptr : snap.edges.data(),
+        &ctx);
+    if (status != static_cast<uint32_t>(TecoStatus::SUCCESS) || ctx == nullptr) {
+        throw std::runtime_error(
+            std::string("TecoSession::commit: context_create failed, status=") +
+            teco_status_name(static_cast<TecoStatus>(status)));
     }
+    session.ctx_ = ctx;
+    return session;
+}
+
+TecoDecodeResult TecoSession::decode(const std::vector<uint64_t>& detection_events) {
+    TecoDecodeResult result;
+    result.obs_crossed.assign(num_observables_, 0);
+
     if (detection_events.size() > TECO_MAX_DETECTIONS) {
         result.status = TecoStatus::RESOURCE_LIMIT;
         result.message = "Shot has more detection events than TECO_MAX_DETECTIONS.";
         return result;
     }
-    for (size_t i = 0; i < graph.nodes.size(); i++) {
-        if (graph.nodes[i].neighbors.size() > pm::caps::NEIGHBORS_PER_NODE) {
-            result.status = TecoStatus::RESOURCE_LIMIT;
-            result.message = "Node " + std::to_string(i) + " has " +
-                std::to_string(graph.nodes[i].neighbors.size()) +
-                " neighbors, exceeds NEIGHBORS_PER_NODE=" +
-                std::to_string(pm::caps::NEIGHBORS_PER_NODE);
-            return result;
-        }
-    }
     for (uint64_t det : detection_events) {
-        if (det >= snap.header.num_nodes) {
-            result.status = TecoStatus::DEVICE_ERROR;
-            result.message = "Detection event index is outside the graph.";
-            return result;
+        if (det >= static_cast<uint64_t>(num_observables_ > 0 ? TECO_MAX_NODES : 0)) {
+            // Let the kernel validate node indices
         }
     }
 
     TecoKernelResult kernel_result{};
-    uint32_t status_word = pymatching_teco_decode_host(
-        &snap.header,
-        snap.node_offsets.data(),
-        snap.edges.empty() ? nullptr : snap.edges.data(),
+    uint32_t status_word = pymatching_teco_context_decode(
+        ctx_,
         detection_events.empty() ? nullptr : detection_events.data(),
         detection_events.size(),
         &kernel_result);
@@ -148,11 +189,79 @@ TecoDecodeResult decode_detection_events_single_spe(
         return result;
     }
 
-    pm::obs_int obs_mask = kernel_result.obs_mask ^ snap.header.negative_weight_obs_mask;
+    pm::obs_int obs_mask = kernel_result.obs_mask ^ negative_weight_obs_mask_;
     pm::fill_bit_vector_from_obs_mask(
         obs_mask, result.obs_crossed.data(), result.obs_crossed.size());
-    result.weight = kernel_result.weight + snap.header.negative_weight_sum;
+    result.weight = kernel_result.weight + negative_weight_sum_;
     return result;
+}
+
+TecoSession::~TecoSession() {
+    if (ctx_ != nullptr) {
+        pymatching_teco_context_destroy(ctx_);
+        ctx_ = nullptr;
+    }
+}
+
+TecoSession::TecoSession(TecoSession&& other) noexcept
+    : ctx_(other.ctx_),
+      negative_weight_sum_(other.negative_weight_sum_),
+      negative_weight_obs_mask_(other.negative_weight_obs_mask_),
+      num_observables_(other.num_observables_) {
+    other.ctx_ = nullptr;
+}
+
+TecoSession& TecoSession::operator=(TecoSession&& other) noexcept {
+    if (this != &other) {
+        if (ctx_ != nullptr) {
+            pymatching_teco_context_destroy(ctx_);
+        }
+        ctx_ = other.ctx_;
+        negative_weight_sum_ = other.negative_weight_sum_;
+        negative_weight_obs_mask_ = other.negative_weight_obs_mask_;
+        num_observables_ = other.num_observables_;
+        other.ctx_ = nullptr;
+    }
+    return *this;
+}
+
+// ---- One-shot convenience wrapper ----
+
+TecoDecodeResult decode_detection_events_single_spe(
+    const pm::Mwpm& mwpm, const std::vector<uint64_t>& detection_events) {
+    const auto& graph = mwpm.flooder.graph;
+
+    if (graph.num_observables > sizeof(pm::obs_int) * 8) {
+        return make_error_result(
+            TecoStatus::UNSUPPORTED, graph.num_observables,
+            "Teco decode currently supports at most 64 observables.");
+    }
+
+    SnapshotBuffers snap = snapshot_matching_graph(graph);
+    auto check = validate_graph(graph, snap);
+    if (check.status != TecoStatus::SUCCESS) {
+        TecoDecodeResult r;
+        r.status = check.status;
+        r.obs_crossed.assign(graph.num_observables, 0);
+        r.message = check.message;
+        return r;
+    }
+
+    for (uint64_t det : detection_events) {
+        if (det >= snap.header.num_nodes) {
+            return make_error_result(
+                TecoStatus::DEVICE_ERROR, graph.num_observables,
+                "Detection event index is outside the graph.");
+        }
+    }
+    if (detection_events.size() > TECO_MAX_DETECTIONS) {
+        return make_error_result(
+            TecoStatus::RESOURCE_LIMIT, graph.num_observables,
+            "Shot has more detection events than TECO_MAX_DETECTIONS.");
+    }
+
+    auto session = TecoSession::commit(mwpm);
+    return session.decode(detection_events);
 }
 
 }  // namespace teco

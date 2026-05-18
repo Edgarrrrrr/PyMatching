@@ -478,6 +478,11 @@ PM_DEV void Mwpm::reset() {
     for (auto &m : search_flooder.graph.nodes)
         m.reset();
     flooder.queue.clear();
+#ifdef __TECOCC__
+    node_arena.clear();
+    flooder.region_arena.clear();
+#else
     node_arena.~Arena();
     flooder.region_arena.~Arena();
+#endif
 }

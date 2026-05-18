@@ -1,26 +1,33 @@
 // Host-side runtime helper compiled by tecocc.
 //
-// This translation unit owns the SDAA runtime calls (sdaaMalloc / sdaaMemcpy
-// / kernel launch / sdaaDeviceSynchronize / sdaaFree). It exposes a single
-// extern "C" function `pymatching_teco_decode_host` that the host adapter
-// (compiled by ordinary g++/clang) calls. Everything device-side -- the
-// __global__ kernel itself and the __device__ helpers it calls -- is
-// included from teco_decode_kernel.scpp so the `<<<>>>` launch syntax sees
-// the kernel symbol in the same tecocc TU.
+// Stage perf_opt: persistent-context API (create/decode/destroy) + legacy
+// one-shot wrapper. The persistent context pre-allocates device buffers
+// and runs the graph-init kernel once; per-shot decode only copies
+// detection_events and launches the decode_step kernel.
 
 #include <cstdint>
+#include <cstdlib>
 
 #include "pymatching/sparse_blossom/teco/teco_abi.h"
 #include "pymatching/sparse_blossom/teco/teco_runtime_api.h"
 
-// Pull in the kernel definition. We rename main() out of the way so this TU
-// (which is linked into a library, not a standalone executable) doesn't
-// introduce a second `main`.
 #define main pymatching_teco_decode_kernel_unused_main
 #include "pymatching/sparse_blossom/teco/kernels/teco_decode_kernel.scpp"
 #undef main
 
 using namespace sdaa;
+
+// ---- TecoDeviceContext definition ----
+
+struct TecoDeviceContext {
+    pm::teco::TecoGraphHeader host_header;
+    pm::teco::TecoGraphHeader* dev_graph;
+    uint64_t*                  dev_node_offsets;
+    pm::teco::TecoFlatEdge*    dev_edges;
+    pm::teco::TecoKernelResult* dev_result;
+    uint64_t*                  dev_detection_events;
+    uint64_t                   dev_det_capacity;
+};
 
 namespace {
 
@@ -50,6 +57,153 @@ void safe_free(void* device) {
 
 }  // namespace
 
+// ---- Persistent-context API ----
+
+extern "C" uint32_t pymatching_teco_context_create(
+    const pm::teco::TecoGraphHeader* graph,
+    const uint64_t* node_offsets,
+    const pm::teco::TecoFlatEdge* edges,
+    TecoDeviceContext** out_ctx) {
+    if (graph == nullptr || node_offsets == nullptr || out_ctx == nullptr) {
+        return static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+    }
+
+    sdaaSetDevice(0);
+
+    TecoDeviceContext* ctx = static_cast<TecoDeviceContext*>(
+        std::calloc(1, sizeof(TecoDeviceContext)));
+    if (ctx == nullptr) {
+        return static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+    }
+    ctx->host_header = *graph;
+
+    bool ok = true;
+
+    // Graph header
+    if (sdaaMalloc((void**)&ctx->dev_graph, sizeof(pm::teco::TecoGraphHeader)) != sdaaSuccess) {
+        ok = false;
+    }
+    if (ok && sdaaMemcpy(ctx->dev_graph, graph, sizeof(pm::teco::TecoGraphHeader),
+                         sdaaMemcpyHostToDevice) != sdaaSuccess) {
+        ok = false;
+    }
+
+    // Node offsets
+    if (ok && !copy_to_device(node_offsets, graph->num_nodes + 1, &ctx->dev_node_offsets)) {
+        ok = false;
+    }
+
+    // Edges
+    if (ok && graph->num_edges > 0) {
+        if (!copy_to_device(edges, graph->num_edges, &ctx->dev_edges)) {
+            ok = false;
+        }
+    }
+
+    // Result buffer (reused across shots)
+    if (ok && sdaaMalloc((void**)&ctx->dev_result,
+                         sizeof(pm::teco::TecoKernelResult)) != sdaaSuccess) {
+        ok = false;
+    }
+
+    // Detection events buffer (pre-sized to max)
+    ctx->dev_det_capacity = pm::teco::TECO_MAX_DETECTIONS;
+    if (ok && sdaaMalloc((void**)&ctx->dev_detection_events,
+                         ctx->dev_det_capacity * sizeof(uint64_t)) != sdaaSuccess) {
+        ok = false;
+    }
+
+    if (!ok) {
+        safe_free(ctx->dev_detection_events);
+        safe_free(ctx->dev_result);
+        safe_free(ctx->dev_edges);
+        safe_free(ctx->dev_node_offsets);
+        safe_free(ctx->dev_graph);
+        std::free(ctx);
+        *out_ctx = nullptr;
+        return static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+    }
+
+    // Launch init kernel: builds pm::Mwpm + graph on device once.
+    pymatching_teco_init_kernel<<<1>>>(
+        ctx->dev_graph, ctx->dev_node_offsets, ctx->dev_edges);
+    auto sync_rc = sdaaDeviceSynchronize();
+    if (sync_rc != sdaaSuccess) {
+        safe_free(ctx->dev_detection_events);
+        safe_free(ctx->dev_result);
+        safe_free(ctx->dev_edges);
+        safe_free(ctx->dev_node_offsets);
+        safe_free(ctx->dev_graph);
+        std::free(ctx);
+        *out_ctx = nullptr;
+        return static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+    }
+
+    *out_ctx = ctx;
+    return static_cast<uint32_t>(pm::teco::TecoStatus::SUCCESS);
+}
+
+extern "C" uint32_t pymatching_teco_context_decode(
+    TecoDeviceContext* ctx,
+    const uint64_t* detection_events,
+    uint64_t num_detection_events,
+    pm::teco::TecoKernelResult* result) {
+    if (ctx == nullptr || result == nullptr) {
+        if (result != nullptr) {
+            result->status = static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+            result->obs_mask = 0;
+            result->weight = 0;
+        }
+        return static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+    }
+
+    // Copy detection events to device (only the used prefix).
+    if (num_detection_events > 0) {
+        if (detection_events == nullptr) {
+            result->status = static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+            return static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+        }
+        if (num_detection_events > ctx->dev_det_capacity) {
+            result->status = static_cast<uint32_t>(pm::teco::TecoStatus::RESOURCE_LIMIT);
+            return static_cast<uint32_t>(pm::teco::TecoStatus::RESOURCE_LIMIT);
+        }
+        if (sdaaMemcpy(ctx->dev_detection_events, detection_events,
+                       num_detection_events * sizeof(uint64_t),
+                       sdaaMemcpyHostToDevice) != sdaaSuccess) {
+            result->status = static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+            return static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+        }
+    }
+
+    // Launch decode step kernel (resets persistent Mwpm, then decodes).
+    pymatching_teco_decode_step_kernel<<<1>>>(
+        num_detection_events > 0 ? ctx->dev_detection_events : nullptr,
+        num_detection_events,
+        ctx->dev_result);
+    sdaaDeviceSynchronize();
+
+    // Copy result back.
+    if (sdaaMemcpy(result, ctx->dev_result, sizeof(pm::teco::TecoKernelResult),
+                   sdaaMemcpyDeviceToHost) != sdaaSuccess) {
+        result->status = static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+        return static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
+    }
+
+    return result->status;
+}
+
+extern "C" void pymatching_teco_context_destroy(TecoDeviceContext* ctx) {
+    if (ctx == nullptr) return;
+    safe_free(ctx->dev_detection_events);
+    safe_free(ctx->dev_result);
+    safe_free(ctx->dev_edges);
+    safe_free(ctx->dev_node_offsets);
+    safe_free(ctx->dev_graph);
+    std::free(ctx);
+}
+
+// ---- Legacy one-shot API (backward compat) ----
+
 extern "C" uint32_t pymatching_teco_decode_host(
     const pm::teco::TecoGraphHeader* graph,
     const uint64_t* node_offsets,
@@ -66,55 +220,16 @@ extern "C" uint32_t pymatching_teco_decode_host(
         return static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
     }
 
-    sdaaSetDevice(0);
-
-    pm::teco::TecoGraphHeader* dev_graph = nullptr;
-    uint64_t* dev_node_offsets = nullptr;
-    pm::teco::TecoFlatEdge* dev_edges = nullptr;
-    uint64_t* dev_detection_events = nullptr;
-    pm::teco::TecoKernelResult* dev_result = nullptr;
-
-    uint32_t status = static_cast<uint32_t>(pm::teco::TecoStatus::SUCCESS);
-
-    if (sdaaMalloc((void**)&dev_graph, sizeof(pm::teco::TecoGraphHeader)) != sdaaSuccess ||
-        sdaaMemcpy(dev_graph, graph, sizeof(pm::teco::TecoGraphHeader), sdaaMemcpyHostToDevice) != sdaaSuccess ||
-        sdaaMalloc((void**)&dev_result, sizeof(pm::teco::TecoKernelResult)) != sdaaSuccess) {
-        status = static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
-    }
-
-    if (status == static_cast<uint32_t>(pm::teco::TecoStatus::SUCCESS)) {
-        if (!copy_to_device(node_offsets, graph->num_nodes + 1, &dev_node_offsets) ||
-            !copy_to_device(edges, graph->num_edges, &dev_edges) ||
-            !copy_to_device(detection_events, num_detection_events, &dev_detection_events)) {
-            status = static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
-        }
-    }
-
-    if (status == static_cast<uint32_t>(pm::teco::TecoStatus::SUCCESS)) {
-        pymatching_teco_decode_kernel<<<1>>>(
-            dev_graph,
-            dev_node_offsets,
-            dev_edges,
-            dev_detection_events,
-            num_detection_events,
-            dev_result);
-        sdaaDeviceSynchronize();
-        if (sdaaMemcpy(result, dev_result, sizeof(pm::teco::TecoKernelResult), sdaaMemcpyDeviceToHost) !=
-            sdaaSuccess) {
-            status = static_cast<uint32_t>(pm::teco::TecoStatus::DEVICE_ERROR);
-        } else {
-            status = result->status;
-        }
-    } else {
+    TecoDeviceContext* ctx = nullptr;
+    uint32_t status = pymatching_teco_context_create(graph, node_offsets, edges, &ctx);
+    if (status != static_cast<uint32_t>(pm::teco::TecoStatus::SUCCESS)) {
         result->status = status;
         result->obs_mask = 0;
         result->weight = 0;
+        return status;
     }
 
-    safe_free(dev_detection_events);
-    safe_free(dev_edges);
-    safe_free(dev_node_offsets);
-    safe_free(dev_result);
-    safe_free(dev_graph);
+    status = pymatching_teco_context_decode(ctx, detection_events, num_detection_events, result);
+    pymatching_teco_context_destroy(ctx);
     return status;
 }

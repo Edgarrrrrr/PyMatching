@@ -144,7 +144,42 @@ flowchart LR
 
 ---
 
-## 9. Immediate next steps (for the next session)
+## 9. Stage perf_opt — Persistent-context API and Mwpm reset strategy
+
+Stage `perf_opt` introduces a **commit / decode / release** lifecycle for the
+TECO single-SPE decoder, eliminating redundant per-shot `sdaaMalloc` /
+`sdaaFree` and graph H→D transfers.
+
+**New host C ABI** (`teco_runtime_api.h`):
+
+- `pymatching_teco_context_create(graph, node_offsets, edges, &ctx)` — allocates
+  device buffers, copies the CSR graph H→D, launches `pymatching_teco_init_kernel`
+  (placement-new `Mwpm` + `rebuild_graph_from_csr` once).
+- `pymatching_teco_context_decode(ctx, det_events, n, &result)` — copies only
+  detection events H→D (~D×8 bytes), launches `pymatching_teco_decode_step_kernel`
+  (resets persistent `Mwpm` + decodes), copies 16-byte result D→H.
+  No `sdaaMalloc` / `sdaaFree` in the per-shot path.
+- `pymatching_teco_context_destroy(ctx)` — frees all device buffers.
+
+**C++ wrapper** (`teco_decoder.h`): `pm::teco::TecoSession` encapsulates the
+above ABI. `TecoSession::commit(mwpm)` snapshots the graph; `session.decode(dets)`
+runs one shot. The old `decode_detection_events_single_spe` is preserved as a
+thin `commit + decode + destroy` wrapper.
+
+**Mwpm reset strategy**: on device, `Mwpm::reset()` calls `arena.clear()`
+(zeros `allocated` / `available` counters) instead of `~Arena()` (which would
+be UB on the fixed-cap slab). `Arena::alloc_default_constructed()` always
+placement-news the returned slot (`new (slot) T()`) to reinitialise stale
+`GraphFillRegion` data from a previous decode — this is the key correctness
+fix that enables safe multi-shot reuse of the persistent device `Mwpm`.
+
+**Performance**: d=7 batch decode at **1656 µs/shot** (target was <2500).
+`TecoDiffSurfaceCode` suite: **15.0 s** (down from 22.7 s, 1.5× speedup).
+See `docs/teco_surface_code_bench.md` for full numbers.
+
+---
+
+## 10. Immediate next steps (for the next session)
 
 1. **Mark todo `phase0-cpu-audit` in progress** (if using Cursor todos), then **add** [`docs/teco_cpu_behavior_audit.md`](teco_cpu_behavior_audit.md) with the full per-file contract audit (regenerate via readonly `explore` subagent using the plan’s file list if no prior artifact is available).
 2. Mark **Phase 0 complete** only after that markdown exists and has been skimmed for gaps (especially `radix_heap_queue::dequeue` and `QueuedEventTracker::dequeue_decision`).
